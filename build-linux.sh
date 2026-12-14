@@ -27,12 +27,13 @@ swiftc "${common[@]}" -O "${sources[@]}" Sources/Collections.swift Sources/Linux
     -Xlinker --disable-new-dtags -Xlinker -rpath -Xlinker '$ORIGIN/runtime' -o "$app/documents"
 swiftc "${common[@]}" "${test_flags[@]}" "${sources[@]}" Tests/Check.swift -o build/check
 swiftc "${common[@]}" "${test_flags[@]}" "${sources[@]}" Sources/Collections.swift Tests/ShelfCheck.swift -o build/shelf-check
-chmod 755 "$app/documents" build/check build/shelf-check
+swiftc "${common[@]}" "${test_flags[@]}" Sources/PersonalNotes.swift Tests/NotesCheck.swift -o build/notes-check
+chmod 755 "$app/documents" build/check build/shelf-check build/notes-check
 if [[ -d "$app/runtime" ]]; then rm -rf -- "$app/runtime"; fi
 if [[ -n "${SWIFT_LIBRARY_PATH:-}" ]]; then
     mkdir "$app/runtime"
     install -m 644 "$SWIFT_RUNTIME_LICENSE" "$app/runtime/LICENSE.txt"
-    LD_LIBRARY_PATH="$SWIFT_LIBRARY_PATH" ldd "$app/documents" build/check build/shelf-check |
+    LD_LIBRARY_PATH="$SWIFT_LIBRARY_PATH" ldd "$app/documents" build/check build/shelf-check build/notes-check |
         awk '/^[[:space:]]*lib(swift|Foundation|_Foundation|dispatch|BlocksRuntime).* => / {print $1}' |
         sort -u | while read -r library; do
             install -m 644 "$SWIFT_LIBRARY_PATH/$library" "$app/runtime/"

@@ -166,7 +166,11 @@ private final class XMLReader: NSObject, XMLParserDelegate {
             if tag == "Primer", parent == root {
                 guard primers.count < 10000 else { return stop(parser,"Too many saved primers.") }
                 let text = a["sequence"] ?? ""
-                let normalized = String(text.uppercased().filter { "ACGTURYKMBVHDSWN".contains($0) }.prefix(1000))
+                let letters = text.uppercased().filter { !$0.isWhitespace }
+                // Invalid or oversized saved values remain visible as archived text,
+                // but must not become truncated/changed primers for Lab calculations.
+                let usable = letters.count<=1000 && letters.allSatisfy { "ACGTURYKMBVHDSWN".contains($0) }
+                let normalized = usable ? letters : ""
                 primers.append(Primer(name: a["name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled primer",
                                       sequence: normalized, link: a["link"] ?? "",
                                       archivedText: text == normalized ? nil : text))
@@ -178,6 +182,7 @@ private final class XMLReader: NSObject, XMLParserDelegate {
                         bounds.compactMap({Int($0)}).allSatisfy({$0>0 && $0<=length})
                 }) else { return stop(parser,"A primer binding site falls outside the sequence.") }
                 for piece in parts {
+                    guard primers[primers.count-1].segments.count<2048 else {return stop(parser,"Too many segments in a saved primer.")}
                     let bounds=piece.split(separator: "-", omittingEmptySubsequences: false).compactMap { Int($0) }
                     let x=bounds[0],y=bounds[1]
                     guard x<=y||circular else { return stop(parser,"A primer binding segment is out of order on a linear sequence.") }
@@ -207,6 +212,7 @@ private final class XMLReader: NSObject, XMLParserDelegate {
                                        kind: a["type"] ?? "feature", direction: Int(a["directionality"] ?? "") ?? 0,
                                        hidden: a["visible"] == "0"))
         } else if tag == "Segment", parent == "Feature", !features.isEmpty {
+            guard features[features.count-1].segments.count<2048 else {return stop(parser,"Too many segments in an annotation.")}
             let parts = (a["range"] ?? "").split(separator: "-", omittingEmptySubsequences: false)
             guard parts.count == 2, let x = Int(parts[0]), let y = Int(parts[1]),
                   x > 0, y > 0, x <= length, y <= length, x <= y || circular else {
@@ -338,7 +344,7 @@ enum Reader {
                 if k == 5 {
                     r.primers = parser.primers
                     if r.primers.contains(where: { $0.archivedText != nil }) {
-                        r.warnings.append("Some saved values differ from their normalized copies. Records and its JSON index preserve the original text.")
+                        r.warnings.append("Some saved values differ from their normalized copies. Records and its JSON index preserve the original text; invalid or oversized primers are unavailable for calculations.")
                     }
                 }
                 else if k == 6 { r.metadata = parser.metadata; r.references = parser.references }
@@ -570,7 +576,7 @@ enum Reader {
                 guard total<=maxLetters, out.count<2000 else { throw ReadIssue("Stored alignment too large to display.") }
                 guard width==0 || width==text.utf8.count else { throw ReadIssue("Unequal row widths in stored group.") }
                 width=text.utf8.count
-                let check = originals[key].map { $0==text.replacingOccurrences(of:"-",with:"") }
+                let check = originals[key].map { $0==text.filter { $0 != "-" && $0 != "." } }
                 out.append(StoredRow(group:word(p.offset+5), key:key, title:titles[key] ?? "Row \(key)", letters:text, same:check))
             }
         }

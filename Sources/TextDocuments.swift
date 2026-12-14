@@ -111,11 +111,25 @@ enum TextDocuments {
         var kind,location:String
         var fields:[[String]]=[]
         var qualifierOpen=false
+        // INSDC doubles embedded quotes. An unescaped quote closes the value
+        // and may only occur at the end of a stored qualifier line.
+        private func closesQuote(_ value:String) throws -> Bool {
+            var i=value.startIndex
+            while i<value.endIndex {
+                let next=value.index(after:i)
+                if value[i]=="\"" {
+                    if next==value.endIndex {return true}
+                    guard value[next]=="\"" else {throw ReadIssue("Unexpected text after a qualifier closing quote.")}
+                    i=value.index(after:next)
+                } else {i=next}
+            }
+            return false
+        }
         mutating func continuation(_ value:String) throws {
             if qualifierOpen {
                 guard !fields.isEmpty else {throw ReadIssue("Unmatched qualifier continuation.")}
                 let last=fields.count-1
-                let closed=value.hasSuffix("\"")
+                let closed=try closesQuote(value)
                 let more=closed ? String(value.dropLast()):value
                 fields[last][1]+=(fields[last][0]=="translation" ? "" : " ")+more
                 qualifierOpen = !closed
@@ -125,7 +139,7 @@ enum TextDocuments {
                 var raw=pair.count==2 ? String(pair[1]):""
                 if raw.hasPrefix("\"") {
                     raw.removeFirst()
-                    if raw.hasSuffix("\"") {raw.removeLast()} else {qualifierOpen=true}
+                    if try closesQuote(raw) {raw.removeLast()} else {qualifierOpen=true}
                 }
                 guard !key.isEmpty,fields.count<5000 else {throw ReadIssue("Invalid or oversized qualifier list.")}
                 fields.append([key,raw])
@@ -150,6 +164,7 @@ enum TextDocuments {
                 segments.append(Segment(start:x,end:y,kind:"standard",color:"",label:""))
             }
             fieldValues.insert(["Location",location],at:0)
+            if reverse {segments.reverse()}
             return (Annotation(name:String(title.prefix(512)),kind:kind,direction:supported ? (reverse ? 2:1):0,hidden:false,segments:segments,fields:fieldValues),supported)
         }
     }

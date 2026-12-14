@@ -5,12 +5,21 @@ APP=${1:-build/soongGDE.app}
 if [[ -d /Library/Developer/CommandLineTools ]]; then export DEVELOPER_DIR=/Library/Developer/CommandLineTools; fi
 for f in Web/*.js; do node --check "$f"; done
 node Tests/alignment.js
+node Tests/drawing.js
 node Tests/lab.js
+node Tests/lab_cloning.js
+node Tests/lab_pcr.js
+node Tests/lab_predictions.js
+node Tests/lab_design.js
+node Tests/lab_audit.js
+python3 Tests/lab_restriction.py
 python3 Tests/statistics.py
 python3 Tests/trace.py
+build/notes-check
 if [[ "$(uname -s)" == Linux ]]; then
   build/shelf-check
   python3 Tests/text_formats.py
+  python3 Tests/reader_audit.py
   /usr/bin/python3 Tests/linux_session.py
   if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
     /usr/bin/python3 Tests/linux_ui.py

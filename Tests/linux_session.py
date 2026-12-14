@@ -57,10 +57,25 @@ def run(folder):
     with rejects(ValueError):
         native.save_note(key, "x"*400001)
     native.save_note(key, "A temporary note")
+
+    # File-level note warnings must survive the viewer restoring each member.
+    batch_note = directory / "Notes" / (imported["id"] + ".txt")
+    batch_note.write_bytes(b"\xff")
+    recovered_batch = native.read(batch)
+    assert all(any("personal note could not be loaded" in w for w in m["warnings"])
+               for m in recovered_batch["members"])
+    assert batch_note.read_bytes() == b"\xff"
     notes = directory / "Notes" / (key + ".txt")
     assert notes.stat().st_mode & 0o077 == 0
     assert native.read(source)["note"] == "A temporary note"
     assert not native.dirty
+    for content in (b"\xff\xfe", b"x" * 400001):
+        notes.write_bytes(content)
+        recovered = native.read(source)
+        assert recovered["id"] == key and recovered["sequence"] == "NNNN"
+        assert any("personal note could not be loaded" in warning for warning in recovered["warnings"])
+        assert notes.read_bytes() == content
+    native.save_note(key, "A temporary note")
 
     native.save_settings({"appearance": "dark", "letters": 16, "group": 300, "showHidden": False})
     expected = {"appearance": "dark", "letters": 16, "palette": "arc", "group": 10, "showHidden": False}

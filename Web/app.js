@@ -340,7 +340,7 @@ function receive(action,data){
     case 'find':{
       if(tab==='analyze')showTab('features');
       if(tab==='compare'&&$('compareSearch')){$('compareSearch').focus();$('compareSearch').select();break}
-      if(['gel','trace','compare'].includes(tab))showTab('records');
+      if(['gel','trace','compare','lab'].includes(tab))showTab('records');
       if(!doc.sequence&&tab==='file')showTab('records');
       const field=$('libraryQuery')||$('recordQuery')||$('filter');field.focus();field.select();break;
     }

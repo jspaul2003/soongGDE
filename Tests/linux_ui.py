@@ -54,6 +54,8 @@ class TestViewer(host.Viewer):
 
     def test(self):
         checks = (ROOT / "Tests/ui.js").read_text()
+        lab_checks = (ROOT / "Tests/lab_operations_ui.js").read_text()
+        lab_audit = (ROOT / "Tests/lab_audit_ui.js").read_text()
         script = """
         const files=JSON.parse(docsJSON);
         await (async()=>{""" + checks + """})();
@@ -69,6 +71,27 @@ class TestViewer(host.Viewer):
         $('compareRun').click();
         if(document.querySelectorAll('.alignedRow').length!==3 ||
            document.querySelector('.consensus code').textContent!=='NNN·')throw Error('comparison');
+        showTab('lab');
+        const sourceKeys=files[0].members.map((_,i)=>files[0].id+'@'+i);
+        const sourceInputs=[...document.querySelectorAll('#labSources [data-lab-source]')];
+        if(sourceInputs.length!==2 ||
+           sourceInputs.some((input,i)=>input.dataset.labSource!==sourceKeys[i]))
+          throw Error('Lab must list both records from the parsed FASTA file');
+        const sourceSizes=[...document.querySelectorAll('#labSources small')].map(el=>el.textContent);
+        if(JSON.stringify(sourceSizes)!==JSON.stringify(['4 bp','3 bp']))
+          throw Error('Lab source sizes must match the parsed FASTA records');
+        if(!sourceInputs[0].checked || sourceInputs[1].checked)
+          throw Error('Lab must select the first source by default');
+        $('labMethod').value='align';
+        $('labMethod').dispatchEvent(new Event('change',{bubbles:true}));
+        document.querySelectorAll('#labSources [data-lab-source]')[1].click();
+        $('labRun').click();
+        if(!$('labError').hidden || !labState.result ||
+           JSON.stringify(labState.result.selected)!==JSON.stringify(sourceKeys) ||
+           labState.result.report?.title!=='Alignment summary' ||
+           $('labResult').querySelector('h3')?.textContent!=='Reference alignment' ||
+           $('labResult').querySelectorAll('tbody tr').length!==2)
+          throw Error('Lab must run with both selected FASTA records');
         openDoc(sample);
         showTab('gel');
         if(!$('gelPlot'))throw Error('gel');
@@ -78,6 +101,8 @@ class TestViewer(host.Viewer):
         if(!$('tracePlot'))throw Error('trace');
         showTab('records');
         if(!$('historyPanel'))throw Error('history');
+        await (async()=>{""" + lab_checks + """})();
+        await (async()=>{""" + lab_audit + """})();
         if(uiErrors.length) throw Error(uiErrors.join(' / '));
         return true;
         """
@@ -89,7 +114,7 @@ class TestViewer(host.Viewer):
         try:
             assert view.call_async_javascript_function_finish(result).to_boolean()
             assert self.state.load_settings()["appearance"] == "dark"
-            assert self.state.read(self.paths[0])["note"] == "Temporary note"
+            assert self.state.read(self.paths[0])["note"] == "\nTemporary note <draft> & details"
             assert self.state.documents("list")[0]["count"] == 1
             assert not self.state.dirty
             self.result = None

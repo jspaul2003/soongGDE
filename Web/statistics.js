@@ -9,8 +9,12 @@ const SequenceStats=(()=>{
   for(let i=0;i<4;i++)digits[bases.charCodeAt(i)]=i;
   digits[85]=0;
   function type(d){
-    if(d.units==='aa'||['Protein','GenPept'].includes(d.kind))return 'protein';
-    if(['bp','nt'].includes(d.units)||['DNA','RNA','FASTQ'].includes(d.kind))return 'nucleotide';
+    // A flat-file archive may contain different molecule types. Its kind is
+    // file-wide; the currently selected member's explicit units take priority.
+    if(d.units==='aa')return 'protein';
+    if(['bp','nt'].includes(d.units))return 'nucleotide';
+    if(['Protein','GenPept'].includes(d.kind))return 'protein';
+    if(['DNA','RNA','FASTQ'].includes(d.kind))return 'nucleotide';
     if(/\.faa$/i.test(d.name))return 'protein';
     if(/\.(?:fna|frn|ffn)$/i.test(d.name))return 'nucleotide';
     return 'letters';

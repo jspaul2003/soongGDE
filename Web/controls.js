@@ -146,6 +146,7 @@ function referenceExport(d){
 let noteRequest=0;
 function savePersonalNote(){
   if(doc===sample){toast('Open a file to save a personal note.');return}
+  if(doc.virtual){toast('Virtual Lab products keep no personal note.');return}
   doc.sending=++noteRequest;
   native('note',{id:doc.id,text:doc.note,request:doc.sending});
 }

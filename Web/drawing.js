@@ -5,6 +5,9 @@ window.addEventListener('error',event=>{if(uiErrors.length<10)uiErrors.push(Stri
 window.addEventListener('unhandledrejection',event=>{if(uiErrors.length<10)uiErrors.push(String(event.reason))});
 const fmt = n => Number(n).toLocaleString('en-US');
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+// XML 1.0 cannot represent controls accepted in local filenames and FASTA
+// titles. Keep them in source metadata, but replace them in standalone SVG.
+const svgEsc = value => esc(String(value??'').replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,' '));
 const short = (s,n) => [...s].length>n?[...s].slice(0,n-1).join('')+'…':s;
 const palette=['#188f82','#567ace','#e18b42','#9a72c5','#d35e79','#489dbc','#86a44e','#cc6954','#4f65af','#37ab99','#cb9d2b','#a66296'];
 const tint = i => segmentTint(i,doc.features[i]?.segments.find(s=>s.kind!=='gap'));
@@ -16,37 +19,64 @@ const bounds = (s,n)=>s.start<=s.end?[[s.start-1,s.end]]:[[s.start-1,n],[0,s.end
 const span = (s,n)=>s.start<=s.end?s.end-s.start+1:n-s.start+s.end+1;
 const included = (a,p)=>a&&a.segments.some(s=>s.kind!=='gap'&&(s.start<=s.end?p>=s.start&&p<=s.end:p>=s.start||p<=s.end));
 const arrow = a=>({1:'→',2:'←',3:'↔'}[a.direction]||'');
-const caption = (x,y,str,size=14,anchor='middle',color='#304955',weight=500)=>`<text class="${size<=13||color==='#688189'?'mapSubtle':'mapLabel'}" x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${color}">${esc(str)}</text>`;
+const caption = (x,y,str,size=14,anchor='middle',color='#304955',weight=500)=>`<text class="${size<=13||color==='#688189'?'mapSubtle':'mapLabel'}" x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${color}">${svgEsc(str)}</text>`;
 function svgStart(w,h,title){
-  return `<svg id="drawing" xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="-apple-system, Helvetica, sans-serif" aria-label="${esc(title)}"><title>${esc(title)}</title>`;
+  return `<svg id="drawing" xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="-apple-system, Helvetica, sans-serif" aria-label="${svgEsc(title)}"><title>${svgEsc(title)}</title>`;
 }
 function niceStep(n,desired){
   const step=n/desired,p=10**Math.floor(Math.log10(step));
   return Math.max(1,([1,2,2.5,5,10].find(x=>x*p>=step)||10)*p);
 }
 function mapData(d,indexes,choice){
-  const n=d.sequence.length;
-  const ids=indexes.slice(0,800);
-  if(choice!=null&&!ids.includes(choice))ids.unshift(choice);
-  const entries=ids.map(i=>{
-    const a=d.features[i], parts=a.segments.filter(s=>s.kind!=='gap');
-    return {i,a,parts,size:parts.reduce((sum,s)=>sum+span(s,n),0),ranges:parts.flatMap(s=>bounds(s,n).map(r=>[...r,s]))};
-  }).filter(e=>e.size).sort((x,y)=>Number(y.i===choice)-Number(x.i===choice)||y.size-x.size);
+  const n=d.sequence.length,maxSegments=4000;
+  const ids=indexes.filter(i=>i!==choice).slice(0,choice==null?800:799);
+  if(choice!=null)ids.unshift(choice);
+  const entries=[];
+  let used=0,limited=ids.length<indexes.length;
+  for(const i of ids){
+    const a=d.features[i],all=a.segments.filter(s=>s.kind!=='gap');
+    if(all.length>maxSegments-used&&i!==choice){limited=true;continue}
+    const parts=all.slice(0,maxSegments-used);
+    if(parts.length<all.length)limited=true;
+    used+=parts.length;
+    const size=parts.reduce((sum,s)=>sum+span(s,n),0);
+    if(size)entries.push({i,a,parts,size,ranges:parts.flatMap(s=>bounds(s,n).map(r=>[...r,s]))});
+  }
+  entries.sort((x,y)=>Number(y.i===choice)-Number(x.i===choice)||y.size-x.size);
+  // Keep occupied ranges sorted and disjoint. Comparing every segment with
+  // every earlier segment is quadratic for large multipart annotations.
+  const merge=ranges=>{
+    const result=[];
+    for(const [a,b] of ranges.slice().sort((x,y)=>x[0]-y[0])){
+      const last=result.at(-1);
+      if(last&&a<=last[1])last[1]=Math.max(last[1],b);
+      else result.push([a,b]);
+    }
+    return result;
+  };
   const tracks=[];
   for(const e of entries){
-    const room=track=>!e.ranges.some(([x,y])=>track.some(([a,b])=>x<b && a<y));
+    const occupied=merge(e.ranges);
+    const room=track=>{
+      let i=0;
+      for(const [a,b] of occupied){
+        while(i<track.length&&track[i][1]<=a)i++;
+        if(i<track.length&&track[i][0]<b)return false;
+      }
+      return true;
+    };
     let lane=tracks.findIndex(room);
     if(lane<0){lane=tracks.length;tracks.push([])}
-    tracks[lane].push(...e.ranges);e.lane=lane;
+    tracks[lane]=merge([...tracks[lane],...occupied]);e.lane=lane;
   }
-  return {entries,tracks:tracks.length,n};
+  return {entries,tracks:tracks.length,n,limited};
 }
 function featureGroup(e,choice,body){
   const chosen=e.i===choice;
-  return `<g data-feature="${e.i}" class="${chosen?'chosen':''}" opacity="${choice==null||chosen?1:.47}"><title>${esc(e.a.name+' • '+coordinates(e.a))}</title>${body}</g>`;
+  return `<g data-feature="${e.i}" class="${chosen?'chosen':''}" opacity="${choice==null||chosen?1:.47}"><title>${svgEsc(e.a.name+' • '+coordinates(e.a))}</title>${body}</g>`;
 }
 function circleMap(d,indexes,choice,labels){
-  const {entries,tracks,n}=mapData(d,indexes,choice),cx=450,cy=345,R=219,TAU=2*Math.PI;
+  const {entries,tracks,n,limited}=mapData(d,indexes,choice),cx=450,cy=345,R=219,TAU=2*Math.PI;
   const point=(t,r)=>[cx+Math.sin(t*TAU)*r,cy-Math.cos(t*TAU)*r];
   const pt=(t,r)=>point(t,r).join(' ');
   const laneWidth=Math.min(26,112/Math.max(1,Math.min(12,tracks)));
@@ -101,11 +131,11 @@ function circleMap(d,indexes,choice,labels){
   svg+=caption(cx,cy-20,short(currentLabel(d),maxTitle),tracks>3?19:24,'middle','#203740',650);
   svg+=caption(cx,cy+9,fmt(n)+' '+unit(d),18,'middle','#2e5661',520);
   svg+=caption(cx,cy+36,'Circular '+d.kind,14,'middle','#688189',450);
-  if(tracks>12||indexes.length>800)svg+=caption(cx,663,'Dense map · select an annotation to bring it forward',13);
+  if(tracks>12||limited)svg+=caption(cx,663,'Dense map · some annotations omitted; select one to bring it forward',13);
   return svg+'</svg>';
 }
 function linearMap(d,indexes,choice,labels){
-  const {entries,tracks,n}=mapData(d,indexes,choice),w=1000,left=62,right=938;
+  const {entries,tracks,n,limited}=mapData(d,indexes,choice),w=1000,left=62,right=938;
   const maxLanes=Math.min(20,tracks),h=Math.max(470,224+maxLanes*57),top=(h-maxLanes*57)/2;
   const x=v=>left+v/n*(right-left);
   let svg=svgStart(w,h,d.name);
@@ -129,7 +159,7 @@ function linearMap(d,indexes,choice,labels){
     }
     svg+=featureGroup(e,choice,body);
   }
-  if(tracks>20||indexes.length>800)svg+=caption(500,h-30,'Dense map · select an annotation to bring it forward',13);
+  if(tracks>20||limited)svg+=caption(500,h-30,'Dense map · some annotations omitted; select one to bring it forward',13);
   return svg+'</svg>';
 }
 function drawMap(d,ids,choice,labels,linear){

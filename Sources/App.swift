@@ -193,7 +193,14 @@ final class FileView: WKWebView {
                     var doc: Record
                     if let saved=saved { doc=try Shelf.checked(saved[index]) }
                     else { doc=try Reader.open(url) }
-                    doc.note = (try? String(contentsOf:self.notes.appendingPathComponent(doc.id+".txt"),encoding:.utf8)) ?? ""
+                    do {
+                        doc.note = try PersonalNotes.load(self.notes.appendingPathComponent(doc.id+".txt")) ?? ""
+                    } catch {
+                        doc.warnings.append(PersonalNotes.warning)
+                        for index in doc.members.indices {
+                            doc.members[index].warnings.append(PersonalNotes.warning)
+                        }
+                    }
                     let id=doc.id
                     let letters=doc.members.isEmpty ? doc.sequence.utf8.count : doc.members.reduce(0) { $0+$1.sequence.utf8.count }
                     let length=letters + doc.rows.reduce(0) { $0 + $1.letters.utf8.count } + (doc.trace?.samples.count ?? 0)

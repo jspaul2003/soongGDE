@@ -73,8 +73,22 @@ class Session:
     def read(self, path, expected=None):
         record = self.documents("read", path=str(path), hash=expected)
         note = self.directory / "Notes" / (record["id"] + ".txt")
-        if note.is_file() and note.stat().st_size <= 400000:
-            record["note"] = note.read_text(encoding="utf-8")
+        try:
+            if note.exists():
+                if not note.is_file():
+                    raise ValueError("The saved personal note is not a regular file.")
+                with note.open("rb") as stream:
+                    data = stream.read(400001)
+                if len(data) > 400000:
+                    raise ValueError("The saved personal note exceeds the 400,000-byte limit.")
+                record["note"] = data.decode("utf-8")
+        except (OSError, ValueError):
+            warning = (
+                "The saved personal note could not be loaded (unreadable, invalid UTF-8, or over 400,000 bytes). "
+                "Its file was left unchanged.")
+            record.setdefault("warnings", []).append(warning)
+            for member in record.get("members", []):
+                member.setdefault("warnings", []).append(warning)
         return record
 
     def opened(self, path, record):

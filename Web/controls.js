@@ -61,9 +61,7 @@ function pageFile(d){
 function pageList(d){
   return (d.members||[]).map((item,i)=>({index:i+1,title:item.title,length:item.sequence.length,features:item.features.length,units:item.units}));
 }
-function pageIndexHtml(){
-  const pages=pageList(doc);if(!pages.length)return '';
-  const matching=pages.filter(p=>p.title.toLowerCase().includes(recordQuery.toLowerCase()));
+function pageIndexHtml(matching){
   if(!matching.length)return '';
   return recordHeading('Records in this file',matching.length,'Select any title to open its sequence. The personal note belongs to the whole file.')+'<div class="reportBox">'+matching.map(p=>`<button class="memberLine ${p.index===1+(doc.page||0)?'chosen':''}" data-page="${p.index-1}"><span class="badge">${p.index}</span><span class="ellipsis">${esc(p.title)}</span><span class="grow"></span><small>${fmt(p.length)} ${esc(p.units)}</small></button>`).join('')+'</div>';
 }

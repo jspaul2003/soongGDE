@@ -12,7 +12,8 @@ if(files.length){
     check(condition(),msg);
   }
   click('[data-tab="file"]');
-  $('note').value='Temporary note';$('note').dispatchEvent(new Event('input',{bubbles:true}));
+  const note='\nTemporary note <draft> & details';
+  $('note').value=note;$('note').dispatchEvent(new Event('input',{bubbles:true}));
   check(doc.dirty,'unsaved note');
   closeDoc(doc);check(doc.id===files[0].id,'dirty close guard');
   click('#saveNote');await until(()=>!doc.dirty,'note storage');
@@ -23,7 +24,8 @@ if(files.length){
   closeDoc(doc);check(doc===sample,'closed first document');
   click('[data-tab="library"]');click('[data-load]');
   await until(()=>doc.id===files[0].id,'native reopen collection');
-  check(doc.note==='Temporary note','reopened personal note');
+  showTab('file');
+  check(doc.note===note&&$('note').value===note,'reopened personal note including first line');
   docs=[];store.clear();doc=null;openDoc(sample);
 }
 const noteHTML=storedText('<html><body><b style="color:red" onclick="void(0)">Stored</b><br/><a href="https://example.invalid">link</a><script>bad()</script></body></html>');

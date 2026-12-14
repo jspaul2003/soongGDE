@@ -39,6 +39,9 @@ struct LaneEntry: Codable {
 }
 struct Primer: Codable {
     let name, sequence, link: String
+    // Preserve the literal XML value for the read-only directory and its index.
+    // Avoid duplicating identical text in the message to the viewer.
+    var archivedText: String?
     var segments: [Segment] = []
     var fields: [[String]] = []
 }
@@ -162,9 +165,11 @@ private final class XMLReader: NSObject, XMLParserDelegate {
         if root == "Primers" {
             if tag == "Primer", parent == root {
                 guard primers.count < 10000 else { return stop(parser,"Too many saved primers.") }
+                let text = a["sequence"] ?? ""
+                let normalized = String(text.uppercased().filter { "ACGTURYKMBVHDSWN".contains($0) }.prefix(1000))
                 primers.append(Primer(name: a["name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled primer",
-                                      sequence: String((a["sequence"] ?? "").uppercased().filter { "ACGTURYKMBVHDSWN".contains($0) }.prefix(1000)),
-                                      link: a["link"] ?? ""))
+                                      sequence: normalized, link: a["link"] ?? "",
+                                      archivedText: text == normalized ? nil : text))
             } else if tag == "Segment", parent == "Primer", !primers.isEmpty {
                 let parts=(a["range"] ?? "").split(separator: ",")
                 guard parts.allSatisfy({ piece in
@@ -330,7 +335,12 @@ enum Reader {
             let parser = XMLReader(k == 6 ? "Notes" : k == 5 ? "Primers" : "Features", r.sequence.utf8.count, r.circular)
             do {
                 try parser.parse(bytes.subdata(in: range))
-                if k == 5 { r.primers = parser.primers }
+                if k == 5 {
+                    r.primers = parser.primers
+                    if r.primers.contains(where: { $0.archivedText != nil }) {
+                        r.warnings.append("Some saved values differ from their normalized copies. Records and its JSON index preserve the original text.")
+                    }
+                }
                 else if k == 6 { r.metadata = parser.metadata; r.references = parser.references }
                 else { r.features = parser.features }
             } catch {

@@ -86,12 +86,13 @@ Choose **Use existing columns** for equal-width records with gaps already in pla
 - For files containing several records, use the picker next to the filename or select a title under **Records**. Map and annotation exports apply to the selected record. The file hash, collection entry and personal note are shared across the file.
 - **⌘P** opens the system print panel for a map. The raster image uses a white background and measures 2,400 pixels on its longer edge. For scalable graphics choose SVG under Export.
 - The File page renders basic formatting in stored descriptions and comments. Expand **Stored markup** to inspect the original text. Imported links are displayed as text only.
-- **Citations · RIS** in Records exports all stored references in the file. Because the original author string is undivided, author names and page text are preserved as RIS notes.
+- **Citations · RIS** in Records exports the references matching the current search. Clear the search to export all citations. Author names and page text are preserved as RIS notes.
 
 ## Browse saved records and collections
 
-- Choose **Records** with **⌘5**. soongGDE displays available history labels and parent relationships, bibliographic references, saved alignment rows, archived lane IDs and labels, or a trace file section directory. Search by label and use **Export index** for a JSON copy of the metadata. The JSON can contain document names and citation details. It omits the alignment letters.
-- Choose **Library** with **⌘6**. Search open files by filename, notes, annotations, metadata and saved titles. Sort or filter the results. **Export list** saves a JSON index of the matching open files.
+- Choose **Records** with **⌘5**. Search by label and choose **Export matches** to save matching rows as JSON. Clear the search to **Export index** for the entire document. A filtered history keeps parent links only when both rows match. Leading and trailing spaces in searches are ignored.
+- Review the JSON before sharing. It includes the document name, checksum and warnings, plus details from the exported rows. These can include citation details, saved text, links and custom fields. The directory and its export keep original text, including capitalization and punctuation. The index omits alignment letters and personal notes.
+- Choose **Library** with **⌘6**. Search open files by filename, notes, annotations, metadata and saved titles. Search covers every record in a multi-record file. Sort or filter the results. **Export list** saves a JSON index of the matching open files.
 - To return to a group later, select its files in Library, enter a unique collection name and choose **Save collection**. Collections are soongGDE lists, separate from SnapGene's own collection format. File locations and checksums are stored as plain JSON in `Collections.json` in the local data folder. Reopening skips files whose contents have changed or whose paths are unavailable. **Remove** deletes just the list after confirmation. Your original files and notes stay where they are.
 
 **Local data** lives in `$XDG_DATA_HOME/soongGDE` on Linux (usually `~/.local/share/soongGDE`) and `~/Library/Application Support/soongGDE` on macOS. Linux stores display preferences in `Display.json`. macOS uses the system defaults database.

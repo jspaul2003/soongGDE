@@ -182,6 +182,7 @@ nav i svg{width:21px;height:21px}
 .citations p{margin-top:4px}
 .citations p.muted{margin:4px 0}
 .records .stored{margin-bottom:26px}
+.records .reportBox td{white-space:pre-wrap}
 .reportBox{max-height:410px}
 .library .reportBox td:first-child{width:35px}
 .docName{background:none;border:none;color:var(--green);text-align:left;padding:0;white-space:normal;word-break:break-word}

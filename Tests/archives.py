@@ -25,7 +25,7 @@ def visit(node, parent, out):
 for p,doc in zip(files,run(files)):
     b=p.read_bytes()
     assert doc['id']==sha256(b).hexdigest()
-    sections=[];nodes=[];refs=[];lanes=[]
+    sections=[];nodes=[];refs=[];lanes=[];saved_text=[]
     if p.suffix=='.scf':
         hdr=struct.unpack_from('>8I4s4I',b,4)
         assert hdr[8]==b'3.00'
@@ -47,6 +47,8 @@ for p,doc in zip(files,run(files)):
         while pos<len(b):
             tag,n=struct.unpack_from('>BI',b,pos)
             data=b[pos+5:pos+5+n];pos+=5+n
+            if tag==5:
+                saved_text=[p.get('sequence','') for p in ET.fromstring(data).findall('Primer')]
             if tag==7:
                 xz=data.startswith(b'\xfd7zXZ\0')
                 xml=ET.fromstring(lzma.decompress(data) if xz else data)
@@ -62,6 +64,8 @@ for p,doc in zip(files,run(files)):
                     key=e.get('segId','')
                     lanes.append({'number':e.get('number'),'source':key,'role':{'LadderLane':'Reference','TemplateLane':'Document'}[e.tag],'label':titles.get(key,'')})
         assert pos==len(b)
+    assert [entry.get('archivedText',entry['sequence']) for entry in doc['primers']]==saved_text
+    counts['saved text values']+=len(saved_text)
     for field,expected in [('sections',sections),('history',nodes),('references',refs),('lanes',lanes)]:
         assert doc[field]==expected, (field,p.suffix,len(expected),len(doc[field]))
         counts[field]+=len(expected)
@@ -75,6 +79,18 @@ for f in files:
     if f.suffix in ('.scf','.ztr'):invalid.extend([f.read_bytes()[:-1],f.read_bytes()[:92]])
 with TemporaryDirectory() as tmp:
     test=Path(tmp)/'example'
+    values=['n-n','N'*1001,'  Mixed <text> & symbols  ','']
+    directory=ET.Element('Primers')
+    for text in values:
+        ET.SubElement(directory,'Primer',name='Placeholder',sequence=text)
+    fixture=header+block(5,ET.tostring(directory))
+    test.write_bytes(fixture)
+    document=run([test])[0]
+    entries=document['primers']
+    assert [entry.get('archivedText',entry['sequence']) for entry in entries]==values
+    assert any('original text' in warning for warning in document['warnings'])
+    assert test.read_bytes()==fixture
+    print('Preserved original saved text for',len(values),'edge cases')
     for data in invalid:
         test.write_bytes(data)
         a=subprocess.run([checker,test],capture_output=True)

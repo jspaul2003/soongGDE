@@ -2,7 +2,7 @@
 // Reader visits parents before their children. Use source indices so duplicate
 // or missing saved IDs can never join unrelated branches.
 const historyChoices=new WeakMap();
-function historyPanel(nodes,match){
+function historyPanel(nodes,matchedIndices){
   if(!nodes.length)return;
   const tree=[],visible=[];
   for(const [i,node] of nodes.entries()){
@@ -13,7 +13,7 @@ function historyPanel(nodes,match){
     tree.push({parent,children:[],depth:parent===null?0:tree[parent].depth+1,
       broken:p!=null&&parent===null,label,title});
     if(parent!==null)tree[parent].children.push(i);
-    if(match(title+' '+key)||(key&&match('#'+key))){
+    if(matchedIndices.has(i)){
       tree[i].line=visible.length;
       visible.push(i);
     }

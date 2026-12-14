@@ -285,10 +285,13 @@ function fileView(){
   $('tools').innerHTML='<h2>File details</h2><div class="grow"></div><button data-save="json">Export structure</button>';
   $('surface').innerHTML=doc.warnings.map(w=>'<div class="warning">'+esc(w)+'</div>').join('')+
     (doc.rows?.length?'<h2>Saved alignment rows</h2><p class="muted">Displayed as stored. Scroll horizontally to read each row.</p><div class="stored">'+doc.rows.map(r=>`<div><b title="${esc(r.title)}">#${r.group} · ${esc(short(r.title,20))} ${r.same===false?'△':''}</b><code>${esc(r.letters)}</code></div>`).join('')+'</div>':'')+
-    (doc!==sample&&!doc.virtual?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this device">${esc(doc.note)}</textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:'<p class="muted">Virtual Lab products keep no personal note.</p>')+
+    (doc!==sample&&!doc.virtual?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this device"></textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:doc.virtual?'<p class="muted">Virtual Lab products keep no personal note.</p>':'')+
     '<h2>Document metadata</h2>'+fileDetails()+
     (doc.packets.length?`<h2>Packet directory</h2><p class="muted">Offsets start at zero. Sizes exclude the five-byte packet header.</p><br><table><thead><tr><th>Offset</th><th>Type</th><th>Contents</th><th>Bytes</th></tr></thead><tbody>`+
     doc.packets.map(p=>`<tr><td>${fmt(p.offset)}</td><td>${p.code}</td><td>${esc(p.label)}</td><td>${fmt(p.size)}</td></tr>`).join('')+'</tbody></table>':'');
+  // HTML parsing strips a leading line break inside a textarea.
+  const editor=$('note');
+  if(editor)editor.value=doc.note??'';
 }
 function exportText(ext){
   if(ext==='svg')return '<?xml version="1.0" encoding="UTF-8"?>\n'+drawMap(doc,visible,selected,labels,linear);
@@ -376,7 +379,6 @@ document.addEventListener('click',e=>{
     choose(+feature);return;
   }
   if(key||goto){showTab(key||goto);return}
-  if(el.id==='exportCitations'){native('save',{name:baseName(doc)+' references',ext:'ris',content:referenceExport(doc)});return}
   if(el.dataset.page!=null){adjustPage(doc,+el.dataset.page);showTab('sequence');return}
   if(save==='png'){graphic('save');return}
   if(save){native('save',{ext:save,content:exportText(save),name:pageFile(doc)+' '+({txt:'report',svg:'map',tsv:'features',json:'structure'}[save])});return}

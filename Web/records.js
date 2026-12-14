@@ -4,10 +4,39 @@ const pendingShelf=new Set();
 const rowsOf=(d,k)=>d[k]||[];
 const extraKeys=['history','references','lanes','rows','sections','primers'];
 const countExtras=d=>extraKeys.reduce((n,k)=>n+rowsOf(d,k).length,0);
-function archiveData(d){
-  return {name:d.name,sha256:d===sample?null:d.id,members:pageList(d),history:rowsOf(d,'history'),references:rowsOf(d,'references'),
-    lanes:rowsOf(d,'lanes'),alignmentRows:rowsOf(d,'rows').map(r=>({group:r.group,key:r.key,title:r.title,storedWidth:r.letters.length})),
-    sections:rowsOf(d,'sections'),primers:rowsOf(d,'primers').map(r=>({name:r.name,sequence:r.sequence,link:r.link,bindings:r.segments.map(s=>[s.start,s.end])})),warnings:d.warnings};
+const directoryText=p=>p.archivedText??p.sequence??'';
+function matchingRecords(d,query){
+  const q=query.trim().toLowerCase();
+  const match=value=>String(value??'').toLowerCase().includes(q);
+  // Keep source indices for navigation. Export uses the matching rows' new indices.
+  const history=rowsOf(d,'history'),indices=new Map();
+  history.forEach((node,i)=>{
+    const key=String(node.key??'');
+    if(!q||match((node.title||'Untitled record')+' '+key)||(key&&match('#'+key)))indices.set(i,indices.size);
+  });
+  const filter=(key,test)=>q?rowsOf(d,key).filter(test):rowsOf(d,key);
+  return {
+    filtered:!!q,history,indices,
+    members:pageList(d).filter(p=>match(p.title)),
+    lanes:filter('lanes',v=>match([v.number,v.role,v.label,v.source].join(' '))),
+    rows:filter('rows',r=>match(r.title)),
+    sections:filter('sections',s=>match(s[0])),
+    references:filter('references',r=>match(Object.values(r).join(' '))),
+    primers:filter('primers',p=>match([p.name,directoryText(p),p.link,
+      p.segments.map(s=>s.start+'-'+s.end).join(' '),p.fields.map(f=>f.join(': ')).join('; ')].join(' ')))
+  };
+}
+function archiveData(d,query=''){
+  const data=matchingRecords(d,query);
+  const history=data.filtered?Array.from(data.indices.keys(),i=>{
+    const {parent,...node}=data.history[i];
+    if(parent<i&&data.indices.has(parent))node.parent=data.indices.get(parent);
+    return node;
+  }):data.history;
+  return {name:d.name,sha256:d===sample?null:d.id,members:data.members,history,references:data.references,
+    lanes:data.lanes,alignmentRows:data.rows.map(r=>({group:r.group,key:r.key,title:r.title,storedWidth:r.letters.length})),
+    sections:data.sections,primers:data.primers.map(p=>({name:p.name,sequence:directoryText(p),link:p.link,
+      fields:p.fields,bindings:p.segments.map(s=>[s.start,s.end])})),warnings:d.warnings};
 }
 function plainTable(names,rows){
   return '<div class="reportBox"><table><thead><tr>'+names.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+
@@ -18,40 +47,44 @@ function recordHeading(heading,n,explain){
 }
 function recordsView(){
   $('tools').innerHTML='<h2>Saved records</h2><div class="grow"></div><input id="recordQuery" type="search" aria-label="Find a saved label" placeholder="Find a label or title"><button id="recordExport">Export index</button>';
-  if(doc.references?.length)$('tools').insertAdjacentHTML('beforeend','<button id="exportCitations" title="Export all stored citations">Citations · RIS</button>');
+  if(doc.references?.length)$('tools').insertAdjacentHTML('beforeend','<button id="exportCitations">Citations · RIS</button>');
   recordQuery='';renderRecords();
 }
 function renderRecords(){
-  const d=doc,match=x=>String(x).toLowerCase().includes(recordQuery.trim().toLowerCase());
-  const data=archiveData(d);
-  let body=pageIndexHtml();
-  const lineage=historyPanel(data.history,match);
+  const d=doc,data=matchingRecords(d,recordQuery);
+  let body=pageIndexHtml(data.members);
+  const lineage=historyPanel(data.history,data.indices);
   if(lineage)body+=lineage.html;
-  const lanes=data.lanes.filter(v=>match([v.number,v.role,v.label,v.source].join(' ')));
+  const lanes=data.lanes;
   if(lanes.length)body+=recordHeading('Lane directory',lanes.length,'Use the saved labels to plot band sizes you supply.')+
     '<button data-goto="gel">View gel lanes</button>'+
     plainTable(['Stored lane ID','Role','Saved document label','Embedded ID'],lanes.map(x=>[x.number,x.role,x.label||'—',x.source||'—']));
-  const rows=rowsOf(d,'rows').filter(r=>match(r.title));
+  const rows=data.rows;
   if(rows.length)body+=recordHeading('Saved alignment rows',rows.length,'Rows are displayed as stored. A triangle marks a stored difference from the corresponding source.')+
     '<button data-goto="compare">Compare rows</button><div class="stored">'+rows.map(r=>`<div><b title="${esc(r.title)}">#${r.group} · ${esc(short(r.title,20))} ${r.same===false?'△':''}</b><code>${esc(r.letters)}</code></div>`).join('')+'</div>';
-  const secs=data.sections.filter(s=>match(s[0]));
+  const secs=data.sections;
   if(secs.length)body+=recordHeading('Trace file directory',secs.length,'Stored section offsets and lengths in bytes.')+
     (d.trace?'<button data-goto="trace">View chromatogram</button>':'')+
     plainTable(['Section','Start byte','Length'],secs.map(r=>[r[0],fmt(r[1]),fmt(r[2])]));
-  const refs=data.references.filter(a=>match(Object.values(a).join(' ')));
+  const refs=data.references;
   if(refs.length)body+=recordHeading('References',refs.length,'Citations from this document. Identifiers are displayed as stored.')+
     '<div class="citations">'+refs.map(r=>{
       const pub=[r.journalName,r.volume,r.issue,r.pages,r.date].filter(Boolean).join(' · ');
       const ids=[r.doi?'DOI '+r.doi:'',r.pubMedID?'PMID '+r.pubMedID:''].filter(Boolean).join('   ');
       return `<article><h3>${esc(r.title||'Untitled reference')}</h3><p>${esc(r.authors||'')}</p><p class="muted">${esc(pub)}</p><small>${esc(ids)}</small></article>`
     }).join('')+'</div>';
-  const primers=rowsOf(d,'primers').filter(p=>match([p.name,p.sequence,p.link,
-    p.segments.map(s=>s.start+'-'+s.end).join(' '),p.fields.map(f=>f.join(': ')).join('; ')].join(' ')));
-  if(primers.length)body+=recordHeading('Primer directory',primers.length,'Primers saved in the SnapGene primer packet. Binding ranges are one-based inclusive.')+
+  const primers=data.primers;
+  if(primers.length)body+=recordHeading('Primer directory',primers.length,'The index includes saved text, links and fields for the rows shown. Binding ranges are one-based inclusive.')+
     plainTable(['Primer','Sequence','Binding','Link','Saved fields'],primers.map(p=>[
-      p.name,p.sequence,p.segments.map(s=>s.start+'–'+s.end+(s.kind!=='primer_bind'?' · '+s.kind:'')).join('; ')||'—',
+      p.name,directoryText(p),p.segments.map(s=>s.start+'–'+s.end+(s.kind!=='primer_bind'?' · '+s.kind:'')).join('; ')||'—',
       p.link||'—',p.fields.map(f=>f.join(': ')).join('; ')||'—']));
-  if(!body&&recordQuery)body='<div class="blank">No matching records.</div>';
+  $('recordExport').textContent=data.filtered?'Export matches':'Export index';
+  $('recordExport').disabled=data.filtered&&!body;
+  if($('exportCitations')){
+    $('exportCitations').disabled=!refs.length;
+    $('exportCitations').title=data.filtered?'Export matching citations':'Export all stored citations';
+  }
+  if(!body&&data.filtered)body='<div class="blank">No matching records.</div>';
   if(!body){
     const dates=d.metadata.filter(([k])=>['Created','CreatedBy','LastModified','AccessionNumber','UUID'].includes(k));
     body='<h2>Document record</h2><p class="muted">This file has no supported saved history, references, primers, lanes, alignment rows or trace sections.</p>'+fields([['Name',d.name],['Type',d.kind],...dates])+'<button data-goto="file">View full file details</button>';
@@ -68,11 +101,13 @@ function libraryView(){
 }
 function filteredDocs(){
   const q=libraryQuery.trim().toLowerCase();
-  const match=x=>String(x).toLowerCase().includes(q);
+  const match=x=>String(x??'').toLowerCase().includes(q);
+  const matchesMember=v=>match(v.title)||rowsOf(v,'features').some(a=>match(a.name)||match(a.kind))||
+    rowsOf(v,'metadata').some(pair=>match(pair[1]));
   return docs.filter(d=>!d.virtual&&(libraryKind==='All'||d.kind===libraryKind)&&(!q||match(d.name)||match(d.note)||
-    rowsOf(d,'members').some(v=>match(v.title)||v.features.some(a=>match(a.name)))||d.features.some(a=>match(a.name)||match(a.kind))||d.metadata.some(pair=>match(pair[1]))||
+    (d.members?.length?d.members.some(matchesMember):matchesMember(d))||
     rowsOf(d,'references').some(x=>match(x.title)||match(x.authors))||rowsOf(d,'history').some(x=>match(x.title))||rowsOf(d,'lanes').some(x=>match(x.label))||
-    rowsOf(d,'primers').some(p=>match(p.name)||match(p.sequence))))
+    rowsOf(d,'primers').some(p=>match(p.name)||match(directoryText(p)))))
     .sort((a,b)=>librarySort==='size'?b.size-a.size:a[librarySort].localeCompare(b[librarySort]));
 }
 function renderLibrary(){
@@ -100,7 +135,14 @@ function handleRecordsClick(el){
     case 'allVisible':for(const d of filteredDocs())if(d!==sample)pendingShelf.add(d.id);renderLibrary();return true;
     case 'noneVisible':pendingShelf.clear();renderLibrary();return true;
     case 'storeGroup':native('collectionSave',{title:$('groupTitle').value,ids:[...pendingShelf]});return true;
-    case 'recordExport':native('save',{name:baseName(doc)+' records',ext:'json',content:JSON.stringify(archiveData(doc),null,2)});return true;
+    case 'recordExport':
+      if(!el.disabled)native('save',{name:baseName(doc)+' records',ext:'json',content:JSON.stringify(archiveData(doc,recordQuery),null,2)});
+      return true;
+    case 'exportCitations':{
+      const references=matchingRecords(doc,recordQuery).references;
+      if(references.length)native('save',{name:baseName(doc)+' references',ext:'ris',content:referenceExport({references})});
+      return true;
+    }
     case 'libraryExport':{
       const list=filteredDocs().map(f=>({name:f.name,kind:f.kind,bytes:f.size,sha256:f===sample?null:f.id,features:f.features.length,records:countExtras(f)}));
       native('save',{name:'soongGDE document list',ext:'json',content:JSON.stringify(list,null,2)});return true;

@@ -16,7 +16,7 @@ const bounds = (s,n)=>s.start<=s.end?[[s.start-1,s.end]]:[[s.start-1,n],[0,s.end
 const span = (s,n)=>s.start<=s.end?s.end-s.start+1:n-s.start+s.end+1;
 const included = (a,p)=>a&&a.segments.some(s=>s.kind!=='gap'&&(s.start<=s.end?p>=s.start&&p<=s.end:p>=s.start||p<=s.end));
 const arrow = a=>({1:'→',2:'←',3:'↔'}[a.direction]||'');
-const caption = (x,y,str,size=14,anchor='middle',color='#304955',weight=500)=>`<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${color}">${esc(str)}</text>`;
+const caption = (x,y,str,size=14,anchor='middle',color='#304955',weight=500)=>`<text class="${size<=13||color==='#688189'?'mapSubtle':'mapLabel'}" x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${color}">${esc(str)}</text>`;
 function svgStart(w,h,title){
   return `<svg id="drawing" xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="-apple-system, Helvetica, sans-serif" aria-label="${esc(title)}"><title>${esc(title)}</title>`;
 }
@@ -43,7 +43,7 @@ function mapData(d,indexes,choice){
 }
 function featureGroup(e,choice,body){
   const chosen=e.i===choice;
-  return `<g data-feature="${e.i}" opacity="${choice==null||chosen?1:.47}"><title>${esc(e.a.name+' • '+coordinates(e.a))}</title>${body}</g>`;
+  return `<g data-feature="${e.i}" class="${chosen?'chosen':''}" opacity="${choice==null||chosen?1:.47}"><title>${esc(e.a.name+' • '+coordinates(e.a))}</title>${body}</g>`;
 }
 function circleMap(d,indexes,choice,labels){
   const {entries,tracks,n}=mapData(d,indexes,choice),cx=450,cy=345,R=219,TAU=2*Math.PI;
@@ -57,13 +57,13 @@ function circleMap(d,indexes,choice,labels){
     return `M ${pt(a,lo)} L ${left?pt(start,r)+' L ':''}${pt(a,hi)} A ${hi} ${hi} 0 ${large} 1 ${pt(b,hi)} L ${right?pt(end,r)+' L ':''}${pt(b,lo)} A ${lo} ${lo} 0 ${large} 0 ${pt(a,lo)} Z`;
   };
   let svg=svgStart(900,690,d.name);
-  svg+=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="#fff" stroke="#314e57" stroke-width="2.1"/><circle cx="${cx}" cy="${cy}" r="${R-7}" fill="none" stroke="#7c969b" stroke-width="1"/>`;
-  const tick=niceStep(n,10);
-  for(let v=0;v<n;v+=Math.max(1,tick/5)){
-    const t=v/n,major=Math.abs(v/tick-Math.round(v/tick))<.0001;
+  svg+=`<circle class="mapDisc mapRule" cx="${cx}" cy="${cy}" r="${R}" fill="#fff" stroke="#314e57" stroke-width="2.1"/><circle cx="${cx}" cy="${cy}" r="${R-7}" fill="none" stroke="#7c969b" stroke-width="1"/>`;
+  const tick=Math.ceil(niceStep(n,10));
+  for(let v=0;v<n;v+=tick%5===0?tick/5:1){
+    const t=(tick===1?v+.5:v)/n,major=v%tick===0;
     if(v>0&&n-v<tick*.38)continue;
     svg+=`<path d="M ${pt(t,R-7)} L ${pt(t,R-(major?19:13))}" stroke="${major?'#607981':'#a7b9bb'}" stroke-width="${major?1.4:1}"/>`;
-    if(major){const [x,y]=point(t,R-42);svg+=caption(x,y+4,v===0?'1':fmt(v),12,'middle','#627881',450)}
+    if(major){const [x,y]=point(t,R-42);svg+=caption(x,y+4,fmt(tick===1?v+1:v||1),12,'middle','#627881',450)}
   }
   const leaders=[[],[]];
   let strokes='';
@@ -110,13 +110,14 @@ function linearMap(d,indexes,choice,labels){
   const x=v=>left+v/n*(right-left);
   let svg=svgStart(w,h,d.name);
   svg+=caption(left,top-61,short(currentLabel(d),48),22,'start','#213c46',620)+caption(right,top-61,fmt(n)+' '+unit(d),17,'end','#4c626c');
-  svg+=`<path d="M ${left} ${top}H${right}" stroke="#35545a" stroke-width="3"/>`;
-  const tick=niceStep(n,10);
+  svg+=`<path class="mapRule" d="M ${left} ${top}H${right}" stroke="#35545a" stroke-width="3"/>`;
+  const tick=Math.ceil(niceStep(n,10));
   for(let v=0;v<n;v+=tick){
     if(v&&n-v<tick*.38)break;
-    svg+=caption(x(v),top-15,fmt(v||1),13)+`<path d="M ${x(v)} ${top-8}v8" stroke="#45626a"/><path d="M ${x(v)} ${top+4}v${57*maxLanes}" stroke="#dce5e6" stroke-dasharray="3 4"/>`;
+    const at=x(tick===1?v+.5:v);
+    svg+=caption(at,top-15,fmt(tick===1?v+1:v||1),13)+`<path class="mapRule" d="M ${at} ${top-8}v8" stroke="#45626a"/><path class="mapGuide" d="M ${at} ${top+4}v${57*maxLanes}" stroke="#dce5e6" stroke-dasharray="3 4"/>`;
   }
-  if(n>1)svg+=caption(right,top-15,fmt(n),13);
+  if(tick>1)svg+=caption(right,top-15,fmt(n),13);
   for(const e of entries){
     if(e.lane>=20)continue;
     const y=top+18+e.lane*57;

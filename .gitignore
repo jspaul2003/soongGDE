@@ -29,6 +29,8 @@ __pycache__/
 *.gel
 *.clxn
 *.scf
+*.ab1
+*.abi
 *.ztr
 *.fasta
 *.fastq

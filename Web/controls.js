@@ -1,17 +1,38 @@
 'use strict';
-const defaults={palette:'arc',showHidden:true,letters:14,group:10};
+const defaults={appearance:'system',palette:'arc',showHidden:true,letters:14,group:10};
 let prefs={...defaults};
+const systemDark=matchMedia('(prefers-color-scheme: dark)');
+function setTheme(mode){
+  const dark=mode==='system'?systemDark.matches:mode==='dark';
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  $('themeButton').setAttribute('aria-pressed',String(dark));
+  $('themeButton').title=dark?'Switch to light mode':'Switch to dark mode';
+}
+function syncTheme(){
+  setTheme($('options').open?$('appearance').value:prefs.appearance);
+}
+systemDark.addEventListener('change',syncTheme);
+$('options').addEventListener('close',syncTheme);
+$('appearance').addEventListener('change',syncTheme);
+syncTheme();
 function applyOptions(input) {
   prefs={
+    appearance:['light','dark'].includes(input.appearance)?input.appearance:'system',
     palette:input.palette==='source'?'source':'arc',
     showHidden:input.showHidden!==false,
     letters:[12,14,16,18].includes(+input.letters)?+input.letters:14,
     group:[5,10,20].includes(+input.group)?+input.group:10
   };
+  setTheme(prefs.appearance);
   document.documentElement.style.setProperty('--letter-size',prefs.letters+'px');
-  refreshList();detail();showTab(tab);
+  refreshList();detail();status();
+  if(tab==='map')renderMap();
+  if(tab==='features')featureTable();
+  if(tab==='analyze')analyzeView();
+  if(tab==='sequence')sequenceView();
 }
 function updatePanel(p){
+  $('appearance').value=p.appearance;setTheme(p.appearance);
   $('palette').value=p.palette;$('hiddenFeatures').checked=p.showHidden;
   $('letterSize').value=p.letters;$('groupSize').value=p.group;
 }
@@ -77,9 +98,14 @@ document.addEventListener('change',e=>{
   }
 });
 $('optionsButton').onclick=optionsPanel;
+$('themeButton').onclick=()=>{
+  prefs.appearance=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  setTheme(prefs.appearance);
+  native('preferences',{settings:prefs});
+};
 $('resetPrefs').onclick=()=>updatePanel(defaults);
 $('savePrefs').onclick=()=>{
-  applyOptions({palette:$('palette').value,showHidden:$('hiddenFeatures').checked,letters:+$('letterSize').value,group:+$('groupSize').value});
+  applyOptions({appearance:$('appearance').value,palette:$('palette').value,showHidden:$('hiddenFeatures').checked,letters:+$('letterSize').value,group:+$('groupSize').value});
   native('preferences',{settings:prefs});$('options').close();
 };
 $('cancelPrefs').onclick=()=>$('options').close();
@@ -119,7 +145,9 @@ function referenceExport(d){
     return parts.join('')+'ER  - \r\n\r\n';
   }).join('');
 }
+let noteRequest=0;
 function savePersonalNote(){
   if(doc===sample){toast('Open a file to save a personal note.');return}
-  doc.sending=doc.note;native('note',{id:doc.id,text:doc.note});
+  doc.sending=++noteRequest;
+  native('note',{id:doc.id,text:doc.note,request:doc.sending});
 }

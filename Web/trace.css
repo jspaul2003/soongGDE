@@ -1,0 +1,50 @@
+.trace {
+  --trace-a:#087457;--trace-c:#265dac;--trace-g:#9a5a00;--trace-t:#bb3a56;
+  padding:24px clamp(16px,4vw,60px) 48px;
+  font-variant-numeric:tabular-nums;
+}
+:root[data-theme="dark"] .trace {
+  --trace-a:#5bdbaf;--trace-c:#84b7ff;--trace-g:#ffbf62;--trace-t:#ff8ca3;
+}
+.traceA{--channel:var(--trace-a)}
+.traceC{--channel:var(--trace-c)}
+.traceG{--channel:var(--trace-g)}
+.traceT{--channel:var(--trace-t)}
+.traceInfo,.traceReadout,.traceChannels,.traceCallNav,.traceScrub{display:flex;align-items:center;gap:9px}
+.traceInfo,.traceReadout,.traceScrub{flex-wrap:wrap}
+.tracePanel{margin:15px 0;border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:var(--paper)}
+.traceReadout,.traceScrub{background:var(--faint);padding:13px 16px}
+.traceReadout{justify-content:space-between;border-bottom:1px solid var(--edge)}
+.traceChannels{gap:6px}
+.traceChannels button{color:var(--ink);font-size:12px;padding:6px 8px;background:var(--raised)}
+.traceChannels b{color:var(--channel);font:700 15px var(--mono)}
+.traceChannels span{min-width:6ch;text-align:right}
+.traceChannels button[aria-pressed="false"] b{text-decoration:line-through;color:var(--dim)}
+.traceChannels button[aria-pressed="false"]{color:var(--dim);background:transparent}
+.traceChannels button:not(:disabled):hover{border-color:var(--channel)}
+.traceChannels button:disabled{opacity:1}
+.traceCallNav button{padding:2px 9px;font-size:20px}
+.traceCallNav b{font:700 15px var(--mono);min-width:22px;text-align:center;background:var(--pale);border-radius:4px;color:var(--green);padding:5px}
+.trace label{display:flex;gap:7px;align-items:center}
+.trace input[inputmode]{width:76px;font:inherit;padding:6px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--raised);text-align:right}
+.traceScrub{border-top:1px solid var(--edge)}
+#traceSlider{accent-color:var(--green);flex:1;min-width:100px;margin:0 4px}
+#tracePlot{display:block;width:100%;height:clamp(206px,40vh,420px);cursor:crosshair}
+#tracePlot text{font:11px var(--mono);fill:var(--dim)}
+#tracePlot .traceCall{font:bold 15px var(--mono);fill:var(--channel,var(--ink));cursor:pointer}
+#tracePlot .traceCall:hover{text-decoration:underline}
+.traceLine{stroke:var(--channel);stroke-width:1.7;fill:none;stroke-linejoin:round}
+.tracePoint{fill:var(--channel);stroke:var(--paper)}
+.traceGrid{stroke:var(--edge)}
+.traceCursor{stroke:var(--green);stroke-dasharray:3 3}
+.traceFocus{fill:var(--pale)}
+.trace p.muted{line-height:1.6}
+@media(max-width:540px){
+  .trace{padding:14px 10px 36px}
+  .traceReadout,.traceScrub{padding:10px;gap:10px}
+  .traceChannels{width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .traceChannels button{flex-direction:column;padding:5px;gap:3px}
+  .traceChannels span{text-align:center}
+  #traceSlider{min-width:100%;margin:0}
+  .traceInfo .grow{display:none}
+}

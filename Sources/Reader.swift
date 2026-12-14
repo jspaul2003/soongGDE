@@ -1,6 +1,10 @@
 import Foundation
+#if os(Linux)
+import FoundationXML
+#else
 import CryptoKit
 import Compression
+#endif
 
 struct ReadIssue: LocalizedError {
     let errorDescription: String?
@@ -33,6 +37,16 @@ struct ArchivedNode: Codable {
 struct LaneEntry: Codable {
     let number, role, source, label: String
 }
+struct StoredTrace: Codable {
+    // Keep the packed sample block for the WebKit bridge. The trace view
+    // expands it only when displayed. No comments or private bytes are used.
+    let width: Int
+    let samples: Data
+    enum ABIFSignal: String, Codable { case raw, analyzed }
+    var abif: ABIFSignal?
+    var peaks: [Int] = []
+    var calls = ""
+}
 struct Record: Codable {
     var members: [TextMember] = []
     var units: String?
@@ -40,6 +54,7 @@ struct Record: Codable {
     var lanes: [LaneEntry] = []
     var references: [[String:String]] = []
     var sections: [[String]] = []
+    var trace: StoredTrace?
     var rows: [StoredRow] = []
     let id, name, kind: String
     let size: Int
@@ -51,6 +66,18 @@ struct Record: Codable {
     var metadata: [[String]] = []
     var packets: [Packet] = []
     var warnings: [String] = []
+
+    // A multi-record text file already includes the first member. Avoid
+    // serializing a second copy of its letters and annotations for WebKit.
+    var displayRecord: Record {
+        guard !members.isEmpty else { return self }
+        var result = self
+        result.sequence = ""
+        result.features = []
+        result.metadata = []
+        result.warnings = []
+        return result
+    }
     var note = ""
 }
 
@@ -179,6 +206,15 @@ enum Reader {
     static let labels = [0:"DNA sequence", 5:"Primers", 6:"Notes", 7:"History", 8:"Additional properties",
                          9:"File header", 10:"Features", 14:"Custom enzyme sets", 17:"Alignable sequences",
                          16:"Embedded record", 20:"Strand colors", 21:"Protein sequence", 23:"Embedded document", 24:"Alignment metadata", 25:"Saved rows", 33:"Gel summary", 28:"Enzyme visibility", 32:"RNA sequence"]
+    static func digest(_ bytes: Data) -> String {
+        #if os(Linux)
+        var result = [UInt8](repeating: 0, count: 32)
+        bytes.withUnsafeBytes { soong_sha256($0.bindMemory(to: UInt8.self).baseAddress, bytes.count, &result) }
+        #else
+        let result = SHA256.hash(data: bytes)
+        #endif
+        return result.map { String(format: "%02x", $0) }.joined()
+    }
     static func open(_ url: URL) throws -> Record {
         let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard info.isRegularFile == true, let size = info.fileSize, size <= maxFile else {
@@ -188,12 +224,13 @@ enum Reader {
     }
     static func read(_ bytes: Data, name: String) throws -> Record {
         guard bytes.count <= maxFile, !bytes.isEmpty else { throw ReadIssue("Empty file or file larger than 64 MiB.") }
-        let id = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        let b = [UInt8](bytes)
-        if b.starts(with:Array(".scf".utf8)) || b.starts(with:[174,90,84,82,13,10,26,10]) {
-            return try traceDirectory(b,name,id)
+        let id = digest(bytes)
+        if bytes.starts(with:"ABIF".utf8) { return try abif([UInt8](bytes),name,id) }
+        if bytes.starts(with:".scf".utf8) || bytes.starts(with:[174,90,84,82,13,10,26,10]) {
+            return try traceDirectory([UInt8](bytes),name,id)
         }
-        if b.first != 9 { return try TextDocuments.read(bytes,name:name,id:id) }
+        if bytes.first != 9 { return try TextDocuments.read(bytes,name:name,id:id) }
+        let b = [UInt8](bytes)
         func u16(_ i: Int) -> Int { Int(b[i])*256 + Int(b[i+1]) }
         guard b.count >= 19, b[0] == 9, u16(1) == 0, u16(3) == 14, b[5..<13].elementsEqual("SnapGene".utf8) else {
             throw ReadIssue("Missing SnapGene header. Choose a supported SnapGene or text file.")
@@ -270,13 +307,100 @@ enum Reader {
         let cap=8*1024*1024
         var output=[UInt8](repeating:0,count:cap+1)
         let n=data.withUnsafeBytes { src in
+            #if os(Linux)
+            soong_unxz(src.bindMemory(to: UInt8.self).baseAddress!, data.count, &output, cap+1)
+            #else
             compression_decode_buffer(&output,cap+1,src.bindMemory(to:UInt8.self).baseAddress!,data.count,nil,COMPRESSION_LZMA)
+            #endif
         }
         guard n>0, n<=cap else { throw ReadIssue("Invalid or oversized XZ history.") }
         return Data(output.prefix(n))
     }
 
-    // Section indexes only. An offset points to a stored area, not a decoded result.
+    // ABIF specification, pp. 7–14 and tables 1, 3, 5, 7, 9 and 10.
+    // https://archive.gfjc.fiu.edu/workshops/resources/articles/ABIF_File_Format.pdf
+    private static func abif(_ b: [UInt8], _ name: String, _ id: String) throws -> Record {
+        func short(_ i: Int) -> Int { Int(b[i])*256+Int(b[i+1]) }
+        func word(_ i: Int) -> Int { short(i)*65536+short(i+2) }
+        guard b.count>=128, short(4)/100==1 else { throw ReadIssue("Unsupported or truncated ABIF header.") }
+        let count=word(18), start=word(26), end=start+count*28
+        guard (1...10000).contains(count), start>=128, end<=b.count else { throw ReadIssue("Invalid ABIF directory.") }
+        var r=Record(id:id,name:name,kind:"ABIF archive",size:b.count,versions:[])
+        r.metadata=[["Version",String(format:"1.%02d",short(4)%100)]]
+        r.sections=[["Tag directory",String(start),String(count*28)]]
+        struct Tag {
+            let type, width, count: Int
+            let bytes: Range<Int>
+            func matches(_ code: Int, _ size: Int) -> Bool {
+                type==code && width==size && count>0 && bytes.count==count*size
+            }
+        }
+        let allowed:Set<String>=["FWO_1","DATA1","DATA2","DATA3","DATA4","DATA9","DATA10","DATA11","DATA12",
+                                 "PBAS1","PBAS2","PLOC1","PLOC2"]
+        var tags=[String:Tag](), payloads=[Range<Int>]()
+        for i in stride(from:start,to:end,by:28) {
+            let size=word(i+16), at=size<=4 ? i+20 : word(i+20)
+            let bytes=at..<(at+size)
+            guard at>=128, bytes.upperBound<=b.count else { throw ReadIssue("Invalid ABIF data offset.") }
+            if size>4 {
+                guard !bytes.overlaps(start..<end) else { throw ReadIssue("ABIF data overlaps the directory.") }
+                payloads.append(bytes)
+            }
+            let key=String(decoding:b[i..<(i+4)],as:UTF8.self)+String(word(i+4))
+            guard allowed.contains(key) else { continue }
+            guard tags[key]==nil else { throw ReadIssue("Duplicate ABIF trace tag.") }
+            tags[key]=Tag(type:short(i+8),width:short(i+10),count:word(i+12),bytes:bytes)
+            r.sections.append([key,String(at),String(size)])
+        }
+        // A trace block must not alias a different tag, e.g. a private comment.
+        for tag in tags.values where tag.bytes.count>4 {
+            guard payloads.filter({$0.overlaps(tag.bytes)}).count==1 else { throw ReadIssue("Overlapping ABIF trace data.") }
+        }
+        guard let order=tags["FWO_1"], order.matches(2,1), order.count==4,
+              b[order.bytes].sorted()==Array("ACGT".utf8) else {
+            r.warnings.append("Missing or invalid ABIF channel order. Only the trace directory is available.")
+            return r
+        }
+        let raw=(9...12).allSatisfy { tags["DATA\($0)"]==nil }
+        let first=raw ? 1 : 9
+        let channels=(first..<(first+4)).compactMap { tags["DATA\($0)"] }
+        guard let samples=channels.first?.count, channels.count==4,
+              channels.allSatisfy({$0.matches(4,2) && $0.count==samples}) else {
+            r.warnings.append("Missing or inconsistent ABIF channels. Only the trace directory is available.")
+            return r
+        }
+        r.metadata += [["Samples",String(samples)],["Signal source",raw ? "Raw (DATA1–4)" : "Analyzed (DATA9–12)"]]
+        guard samples<=131072 else {
+            r.warnings.append("Over 131,072 samples per channel. Only the ABIF trace directory is available.")
+            return r
+        }
+        // Reorder the four signed big-endian channels according to FWO_1.
+        var block=Data(capacity:samples*8)
+        for i in order.bytes.sorted(by:{b[$0]<b[$1]}) {
+            block.append(contentsOf:b[channels[i-order.bytes.lowerBound].bytes])
+        }
+        r.trace=StoredTrace(width:2,samples:block,abif:raw ? .raw : .analyzed)
+        // Call positions belong to analyzed signals. Never overlay them on raw scans.
+        guard !raw, tags.keys.contains(where:{$0.hasPrefix("PBAS") || $0.hasPrefix("PLOC")}) else {return r}
+        let set=tags["PBAS2"] != nil && tags["PLOC2"] != nil ? 2 : 1
+        guard let labels=tags["PBAS\(set)"], let positions=tags["PLOC\(set)"],
+              labels.matches(2,1), positions.matches(4,2), labels.count==positions.count, labels.count<=16384,
+              b[labels.bytes].allSatisfy({(33...126).contains($0)}) else {
+            r.warnings.append("Incomplete, invalid or oversized ABIF call records. Showing signals without labels.")
+            return r
+        }
+        let peaks=stride(from:positions.bytes.lowerBound,to:positions.bytes.upperBound,by:2).map(short)
+        guard peaks.allSatisfy({$0<32768 && $0<samples}) else {
+            r.warnings.append("Invalid ABIF peak index. Showing signals without labels.")
+            return r
+        }
+        r.trace?.peaks=peaks
+        r.trace?.calls=String(decoding:b[labels.bytes],as:UTF8.self)
+        r.metadata += [["Stored calls",String(labels.count)],["Call source",set==2 ? "Original (PBAS2 / PLOC2)" : "Edited (PBAS1 / PLOC1)"]]
+        return r
+    }
+
+    // Validate all sections before exposing any SCF sample bytes to the viewer.
     private static func traceDirectory(_ b: [UInt8], _ name: String, _ id: String) throws -> Record {
         func word(_ off: Int)->Int {
             Int(b[off])<<24 | Int(b[off+1])<<16 | Int(b[off+2])<<8 | Int(b[off+3])
@@ -288,14 +412,37 @@ enum Reader {
             let version=String(decoding:b[36..<40],as:UTF8.self)
             let width=word(40)
             guard version=="3.00", width==1 || width==2 else {throw ReadIssue("Unsupported SCF header.")}
-            r.metadata=[["Version",version],["Samples",String(word(4))],["Stored calls",String(word(12))]]
-            let ranges=[("Samples",word(8),word(4)*4*width),("Base records",word(24),word(12)*12),
+            let count=word(4), samples=word(8), calls=word(12), bases=word(24)
+            let size=count*4*width
+            r.metadata=[["Version",version],["Samples",String(count)],["Stored calls",String(calls)]]
+            let ranges=[("Samples",samples,size),("Base records",bases,calls*12),
                         ("Comments",word(32),word(28)),("Private data",word(52),word(48))]
             var last=128
             for (title,start,size) in ranges.sorted(by:{$0.1<$1.1}) where size>0 {
                 guard start>=last, start+size<=b.count else {throw ReadIssue("Invalid SCF section boundary.")}
                 r.sections.append([title,String(start),String(size)])
                 last=start+size
+            }
+            if count>131072 {
+                r.warnings.append("Over 131,072 samples per channel. Only the SCF directory is available.")
+            } else if count>0 {
+                var trace=StoredTrace(width:width,samples:Data(b[samples..<(samples+size)]))
+                if calls>16384 {
+                    r.warnings.append("Over 16,384 stored calls. Showing signals without labels.")
+                } else if calls>0 {
+                    // SCF 3.00 stores peak indices first, followed by four
+                    // one-byte arrays of estimates, then the recorded labels.
+                    // https://staden.sourceforge.net/manual/formats_unix_8.html
+                    let peaks=(0..<calls).map { word(bases+4*$0) }
+                    let labels=b[(bases+8*calls)..<(bases+9*calls)]
+                    if peaks.allSatisfy({$0<count}) && labels.allSatisfy({(33...126).contains($0)}) {
+                        trace.peaks=peaks
+                        trace.calls=String(decoding:labels,as:UTF8.self)
+                    } else {
+                        r.warnings.append("Invalid SCF peak index or call label. Showing signals without labels.")
+                    }
+                }
+                r.trace=trace
             }
         } else {
             r.metadata=[["Version","\(b[8]).\(b[9])"]]
@@ -315,7 +462,7 @@ enum Reader {
         return r
     }
     // An alignment stores a source block and a second copy of its existing
-    // display rows. Show only the stored rows. Never calculate a new alignment.
+    // display rows. Import the stored rows unchanged. Comparisons stay in the UI.
     private static func nested(_ bytes: [UInt8], _ type: Int, _ r: inout Record) throws {
         func word(_ i: Int) -> Int {
             Int(bytes[i])<<24 | Int(bytes[i+1])<<16 | Int(bytes[i+2])<<8 | Int(bytes[i+3])

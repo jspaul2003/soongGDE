@@ -16,7 +16,7 @@
 <key>CFBundleTypeRole</key><string>Viewer</string>
 <key>LSHandlerRank</key><string>Alternate</string>
 <key>CFBundleTypeExtensions</key><array>
-<string>dna</string><string>rna</string><string>prot</string><string>dnaln</string><string>praln</string><string>gel</string><string>scf</string><string>ztr</string>
+<string>dna</string><string>rna</string><string>prot</string><string>dnaln</string><string>praln</string><string>gel</string><string>scf</string><string>ab1</string><string>abi</string><string>ztr</string>
 <string>gb</string><string>gbk</string><string>gbff</string><string>gbwithparts</string><string>genbank</string><string>gp</string><string>gpff</string><string>genpep</string><string>genpept</string><string>embl</string><string>emb</string><string>fq</string><string>fastq</string><string>aln</string><string>clustal</string><string>stockholm</string><string>sto</string><string>stk</string><string>ffn</string><string>frn</string><string>fsa</string><string>mpfa</string>
 <string>fasta</string><string>fa</string><string>faa</string><string>fna</string><string>fas</string>
 </array>

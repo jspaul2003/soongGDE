@@ -25,25 +25,18 @@ function renderRecords(){
   const d=doc,match=x=>String(x).toLowerCase().includes(recordQuery.trim().toLowerCase());
   const data=archiveData(d);
   let body=pageIndexHtml();
-  if(data.history.length){
-    const depth=[],nodes=[];
-    data.history.forEach((item,index)=>{
-      const parent=item.parent==null?null:data.history[item.parent];
-      depth[index]=parent?depth[item.parent]+1:0;
-      if(!match(item.title+' '+item.key))return;
-      const relation=parent?'Parent #'+parent.key:'Root';
-      nodes.push(`<div class="recordNode" style="margin-left:${Math.min(10,depth[index])*22}px"><span class="branch">${parent?'└':'●'}</span><span class="badge">#${esc(item.key)}</span><strong>${esc(item.title||'Untitled record')}</strong><small>${esc(relation)}</small></div>`);
-    });
-    if(nodes.length)body+=recordHeading('Document history',nodes.length,'Saved names and parent relationships in file order. This outline cannot replay operations.')+'<div class="outline">'+nodes.join('')+'</div>';
-  }
+  const lineage=historyPanel(data.history,match);
+  if(lineage)body+=lineage.html;
   const lanes=data.lanes.filter(v=>match([v.number,v.role,v.label,v.source].join(' ')));
-  if(lanes.length)body+=recordHeading('Lane directory',lanes.length,'Lane IDs are shown exactly as saved. This file index has no predicted bands or gel image.')+
+  if(lanes.length)body+=recordHeading('Lane directory',lanes.length,'Use the saved labels to plot band sizes you supply.')+
+    '<button data-goto="gel">View gel lanes</button>'+
     plainTable(['Stored lane ID','Role','Saved document label','Embedded ID'],lanes.map(x=>[x.number,x.role,x.label||'—',x.source||'—']));
   const rows=rowsOf(d,'rows').filter(r=>match(r.title));
   if(rows.length)body+=recordHeading('Saved alignment rows',rows.length,'Rows are displayed as stored. A triangle marks a stored difference from the corresponding source.')+
-    '<div class="stored">'+rows.map(r=>`<div><b title="${esc(r.title)}">#${r.group} · ${esc(short(r.title,20))} ${r.same===false?'△':''}</b><code>${esc(r.letters)}</code></div>`).join('')+'</div>';
+    '<button data-goto="compare">Compare rows</button><div class="stored">'+rows.map(r=>`<div><b title="${esc(r.title)}">#${r.group} · ${esc(short(r.title,20))} ${r.same===false?'△':''}</b><code>${esc(r.letters)}</code></div>`).join('')+'</div>';
   const secs=data.sections.filter(s=>match(s[0]));
-  if(secs.length)body+=recordHeading('Trace file directory',secs.length,'Stored section offsets and lengths in bytes. Signal data is not interpreted.')+
+  if(secs.length)body+=recordHeading('Trace file directory',secs.length,'Stored section offsets and lengths in bytes.')+
+    (d.trace?'<button data-goto="trace">View chromatogram</button>':'')+
     plainTable(['Section','Start byte','Length'],secs.map(r=>[r[0],fmt(r[1]),fmt(r[2])]));
   const refs=data.references.filter(a=>match(Object.values(a).join(' ')));
   if(refs.length)body+=recordHeading('References',refs.length,'Citations from this document. Identifiers are displayed as stored.')+
@@ -58,6 +51,7 @@ function renderRecords(){
     body='<h2>Document record</h2><p class="muted">This file has no supported saved history, references, lanes, alignment rows or trace sections.</p>'+fields([['Name',d.name],['Type',d.kind],...dates])+'<button data-goto="file">View full file details</button>';
   }
   $('surface').innerHTML=d.warnings.map(w=>'<div class="warning">'+esc(w)+'</div>').join('')+body;
+  lineage?.mount();
 }
 function libraryView(){
   const types=[...new Set(docs.map(d=>d.kind))].sort();
@@ -81,7 +75,7 @@ function renderLibrary(){
     '<div class="reportBox"><table><thead><tr><th></th><th>Name</th><th>Type</th><th>Features</th><th>Saved records</th><th>Bytes</th></tr></thead><tbody>'+
     files.map(d=>`<tr><td><input type="checkbox" aria-label="Select ${esc(d.name)}" data-shelf-id="${esc(d.id)}" ${d===sample?'disabled':''} ${pendingShelf.has(d.id)?'checked':''}></td><td><button class="docName" data-show="${docs.indexOf(d)}">${esc(d.name)}</button>${d.dirty?' <small>Unsaved note</small>':''}</td><td>${esc(d.kind)}</td><td>${d.sequence?fmt(d.features.length):'—'}</td><td>${fmt(countExtras(d))}</td><td>${d===sample?'Example':fmt(d.size)}</td></tr>`).join('')+
     '</tbody></table>'+(files.length?'':'<div class="blank">No matching files.</div>')+'</div>'+
-    '<section class="newGroup"><h3>Save a collection</h3><p class="muted">Select files above. soongGDE saves their locations and checksums on this Mac. Moved or changed files are skipped when reopening.</p><div class="row"><input type="text" id="groupTitle" maxlength="90" aria-label="Collection name" placeholder="Collection name"><button class="primary" id="storeGroup">Save</button></div></section>'+
+    '<section class="newGroup"><h3>Save a collection</h3><p class="muted">Select files above. soongGDE saves their locations and checksums on this device. Moved or changed files are skipped when reopening.</p><div class="row"><input type="text" id="groupTitle" maxlength="90" aria-label="Collection name" placeholder="Collection name"><button class="primary" id="storeGroup">Save</button></div></section>'+
     '<h2>My collections</h2><div id="savedGroups">'+(savedGroups.map((g,i)=>`<div class="groupRow"><strong>${esc(g.name)}</strong><span class="badge">${g.count} files</span><div class="grow"></div><button data-load="${i}">Open</button><button data-forget="${i}" class="bare">Remove</button></div>`).join('')||'<p class="muted">Saved collections will appear here.</p>')+'</div>';
   $('groupTitle').value=title;updateSaveButton();
 }

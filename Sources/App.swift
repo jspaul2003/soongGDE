@@ -67,13 +67,22 @@ final class FileView: WKWebView {
         window.isReleasedWhenClosed = false
         window.contentView = view
         window.center()
-        window.appearance = NSAppearance(named: .aqua)
+        if !testing {
+            applyAppearance(UserDefaults.standard.dictionary(forKey: "ArcfolioDisplay")?["appearance"] as? String)
+        }
         if !testing { _ = window.setFrameAutosaveName("ArcfolioMain") }
         window.makeKeyAndOrderFront(nil)
         if !testing { NSApp.activate(ignoringOtherApps: true) }
         view.loadFileURL(web.appendingPathComponent("index.html"), allowingReadAccessTo: web)
         if testing {
             DispatchQueue.main.asyncAfter(deadline: .now()+25) { self.testFailure("Timeout") }
+        }
+    }
+    private func applyAppearance(_ value: String?) {
+        switch value {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: NSApp.appearance = nil
         }
     }
     private func canExit() -> Bool {
@@ -132,8 +141,9 @@ final class FileView: WKWebView {
         }
         add(edit,"Find Annotation",#selector(find),"f",self)
         let views = menu("View")
-        for (i,name) in ["Map","Sequence","Features","File","Records","Library"].enumerated() {
-            add(views,name,#selector(changeView(_:)),String(i+1),self)
+        let names = ["Map","Sequence","Features","File","Records","Library","Analyze","Compare","Gel","Trace"]
+        for (i,name) in names.enumerated() {
+            add(views,name,#selector(changeView(_:)),String((i+1)%10),self)
         }
         views.addItem(.separator())
         add(views,"Previous Document",#selector(previousDocument),"{",self)
@@ -159,7 +169,7 @@ final class FileView: WKWebView {
         p.allowsMultipleSelection = true
         p.canChooseDirectories = false
         p.message = "Open documents, saved records or trace directories."
-        p.allowedContentTypes = ["dna","rna","prot","dnaln","praln","gel","fasta","fa","faa","fna","fas","scf","ztr","gb", "gbk", "gbff", "gbwithparts", "genbank", "gp", "gpff", "genpep", "genpept", "embl", "emb", "fq", "fastq", "aln", "clustal", "stockholm", "sto", "stk", "ffn", "frn", "fsa", "mpfa", "txt"].compactMap { UTType(filenameExtension:$0) }
+        p.allowedContentTypes = ["dna","rna","prot","dnaln","praln","gel","fasta","fa","faa","fna","fas","scf","ztr","ab1","abi","gb", "gbk", "gbff", "gbwithparts", "genbank", "gp", "gpff", "genpep", "genpept", "embl", "emb", "fq", "fastq", "aln", "clustal", "stockholm", "sto", "stk", "ffn", "frn", "fsa", "mpfa", "txt"].compactMap { UTType(filenameExtension:$0) }
         p.beginSheetModal(for: window) { result in if result == .OK { self.open(p.urls) } }
     }
     private func send(_ action: String, _ data: Any = "") {
@@ -185,8 +195,8 @@ final class FileView: WKWebView {
                     doc.note = (try? String(contentsOf:self.notes.appendingPathComponent(doc.id+".txt"),encoding:.utf8)) ?? ""
                     let id=doc.id
                     let letters=doc.members.isEmpty ? doc.sequence.utf8.count : doc.members.reduce(0) { $0+$1.sequence.utf8.count }
-                    let length=letters + doc.rows.reduce(0) { $0 + $1.letters.utf8.count }
-                    let data = try JSONSerialization.jsonObject(with: JSONEncoder().encode(doc))
+                    let length=letters + doc.rows.reduce(0) { $0 + $1.letters.utf8.count } + (doc.trace?.samples.count ?? 0)
+                    let data = try JSONSerialization.jsonObject(with: JSONEncoder().encode(doc.displayRecord))
                     DispatchQueue.main.sync {
                         if self.active[id] == nil && (self.active.count >= 50 || self.active.values.reduce(0,+) + length > 24000000) {
                             self.send("error","Close some documents before opening more files.")
@@ -223,7 +233,10 @@ final class FileView: WKWebView {
             guard !testing,let settings=body["settings"] as? [String:Any],let size=settings["letters"] as? Int,let group=settings["group"] as? Int,
                   let color=settings["palette"] as? String,let hidden=settings["showHidden"] as? Bool,
                   [12,14,16,18].contains(size),[5,10,20].contains(group),["arc","source"].contains(color) else {return}
-            UserDefaults.standard.set(["letters":size,"group":group,"showHidden":hidden,"palette":color],forKey:"ArcfolioDisplay")
+            let appearance = settings["appearance"] as? String ?? "system"
+            guard ["system","light","dark"].contains(appearance) else {return}
+            applyAppearance(appearance)
+            UserDefaults.standard.set(["appearance":appearance,"letters":size,"group":group,"showHidden":hidden,"palette":color],forKey:"ArcfolioDisplay")
         case "print":
             guard !testing, let value=body["content"] as? String, let bytes=Data(base64Encoded:value),
                   let image=NSImage(data:bytes),image.size.width>0,image.size.height>0 else {return}
@@ -264,12 +277,13 @@ final class FileView: WKWebView {
                 send("collections",try shelf.summary())
             } catch {send("error",error.localizedDescription)}
         case "note":
-            guard active[id] != nil, let text = body["text"] as? String, text.utf8.count <= 400000 else { return }
+            guard active[id] != nil, let request = body["request"] as? Int,
+                  let text = body["text"] as? String, text.utf8.count <= 400000 else { return }
             do {
                 try FileManager.default.createDirectory(at:notes,withIntermediateDirectories:true)
                 try text.write(to:notes.appendingPathComponent(id+".txt"),atomically:true,encoding:.utf8)
                 dirty.remove(id)
-                send("saved",id)
+                send("saved",["id":id, "request":request] as [String:Any])
             } catch { send("error","Could not save note. "+error.localizedDescription) }
         case "save":
             guard !testing else {return}

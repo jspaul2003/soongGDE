@@ -1,0 +1,38 @@
+#historyPanel{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);border:1px solid var(--edge);border-radius:10px;margin:15px 0 28px;overflow:hidden;background:var(--paper)}
+#historyList,.historyDetail{height:clamp(255px,36vh,365px)}
+#historyList{position:relative;overflow:auto;border-right:1px solid var(--edge)}
+#historyList .recordNode{width:100%;font-size:12px;padding:0 12px 0 calc(12px + var(--depth) * 13px);border:0;border-radius:0;border-bottom:1px solid var(--edge);text-align:left;gap:8px;height:var(--row-height);background:var(--paper);justify-content:flex-start}
+#historyList .recordNode:hover{background:var(--faint)}
+#historyList .recordNode[aria-pressed=true]{background:var(--pale);color:var(--green);box-shadow:inset 3px 0 var(--green)}
+#historyList .recordNode:focus-visible{outline-offset:-3px}
+#historyList .branch{flex:none;text-align:center;width:12px;font-size:13px}
+#historyList strong{font-weight:550}
+#historyPanel .badge{display:block;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:30%;flex:none;font:11px var(--mono)}
+.historyDetail{padding:15px 18px 0;display:flex;flex-direction:column;min-width:0}
+.historyControls,.historyButtons{display:flex;align-items:center;gap:6px}
+.historyControls{flex-wrap:wrap}
+#historyChildren{width:100%;padding:6px}
+#historyList .recordNode[aria-current] .badge{background:var(--green);color:var(--on-green)}
+.historyControls small{font-variant-numeric:tabular-nums}
+.historyControls button{height:30px;font-size:12px;padding:5px 7px}
+#historyBack svg{transform:rotate(180deg)}
+#historyPlay{min-width:80px}
+#historyPath{position:relative;display:flex;align-items:center;overflow:auto;padding:8px 3px;margin:6px -3px 8px;flex:none;gap:17px}
+#historyPath button{font:12px var(--mono);position:relative;background:var(--faint);color:var(--dim);border-radius:20px;padding:6px 11px}
+#historyPath button+button:before{content:'';position:absolute;width:17px;right:100%;top:50%;border-top:1px solid var(--edge)}
+#historyPath button[aria-current],#historyPath button:hover{color:var(--green);background:var(--pale);border-color:var(--green)}
+#historyInfo{overflow:auto;overflow-wrap:anywhere;min-height:0;padding-bottom:14px}
+#historyInfo h3{font-size:17px;font-weight:600}
+#historyInfo dl{display:grid;grid-template-columns:105px minmax(0,1fr);gap:4px;margin:10px 0 0;font-size:12px}
+#historyInfo dt,#historyInfo dd{margin:0;line-height:30px}
+#historyInfo button{width:100%;padding:5px 7px;justify-content:start;font-size:12px;line-height:19px;border:0;background:transparent;color:var(--green)}
+#historyInfo button:hover{background:var(--faint)}
+#historyInfo button:focus-visible{outline-offset:-2px}
+@media(max-width:780px){
+  #historyPanel{grid-template-columns:minmax(0,1fr)}
+  #historyList{height:auto;max-height:180px;border-bottom:1px solid var(--edge);border-right:0}
+  #historyList .recordNode{padding-left:calc(8px + var(--depth) * 8px)}
+  #historyList small{display:none}
+  .historyDetail{padding:12px 13px 0}
+  #historyInfo dl{grid-template-columns:88px minmax(0,1fr)}
+}

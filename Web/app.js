@@ -1,5 +1,11 @@
 'use strict';
 const glyphs={
+  moon:'M20.7 13.5A9 9 0 0 1 10.5 3.3 9 9 0 1 0 20.7 13.5Z',
+  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.6 4.6l1.8 1.8m11.2 11.2 1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8',
+  analyze:'M4 3v17h17M8 16v-5m5 5V5m5 11V9',
+  compare:'M3 5h7m4 0h7M3 10h4m4 0h10M3 15h7m4 0h7M3 20h18M12 2v5M9 8v4m3 1v4',
+  gel:'M3 4h18v16H3ZM7 8h3M7 11h3M7 14h3M7 17h3M14 9h3M14 15h3',
+  trace:'M2 18h20M2 14h2l2-6 2 6h3l2-11 3 11h2l2-5 2 5',
   options:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h3m4 0h11M7 4h4v4H7ZM14 10h4v4h-4ZM6 16h4v4H6Z',
   records:'M4 4v5h5M4 9a9 9 0 1 1 0 6M12 7v5l3 2',
   library:'M3 4h4v16H3ZM10 4h4v16h-4ZM16 5l3-1 3 15-3 1Z',
@@ -18,10 +24,18 @@ const glyphs={
 };
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[k]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
+const isLinux=navigator.platform.startsWith('Linux');
+const shortcut=key=>(isLinux?'Ctrl+':'⌘')+key;
+if(isLinux){
+  for(const el of document.querySelectorAll('[title]'))el.title=el.title.replaceAll('⌘','Ctrl+');
+  document.querySelector('kbd').textContent=shortcut('F');
+}
 const native=(cmd,args={})=>window.webkit.messageHandlers.native.postMessage({cmd,...args});
 const dot=i=>`<span class="dot" style="background:${tint(i)}"></span>`;
 const fields=pairs=>'<dl>'+pairs.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')+'</dl>';
 const sample={name:'Atlas 01.dna',id:'sample',kind:'DNA',sequence:'N'.repeat(6000),circular:true,flags:3,size:0,note:'',versions:[],packets:[],warnings:[],metadata:[['Description','Illustrative map with invented intervals. Every letter is N. Open a file to view your own data.']],
+  history:[{key:'1',title:'Atlas draft'},{key:'2',title:'Northern regions',parent:0},
+    {key:'3',title:'Atlas 01',parent:1},{key:'4',title:'Eastern regions',parent:0}],
   features:[['North arc',120,860,1],['Marker A',965,1240,0],['Region 01',1350,2040,2],['Junction',2180,2390,0],['East arc',2500,2830,1],['Region 02',3050,3690,2],['Marker B',3830,4070,0],['West arc',4160,4810,1],['Index',4900,5100,0],['Region 03',5260,5820,2]].map(([name,start,end,direction])=>({name,direction,kind:name.split(' ')[0]==='Marker'?'marker':'region',segments:[{start,end,kind:'standard',label:'',color:''}],fields:[]}))
 };
 let typeFilter='',docs=[],doc,tab='map',selected=null,filter='',alpha=false,visible=[],labels=true,linear=false,zoom=1,focusPos=0,toastTimer;
@@ -31,6 +45,7 @@ function toast(text,error=false){
   toastTimer=setTimeout(()=>$('toast').hidden=true,error?8500:3000);
 }
 function openDoc(d){
+  if(d.members?.length&&d.page==null)Object.assign(d,d.members[0],{page:0});
   if(d!==sample&&docs.length===1&&docs[0]===sample)docs=[];
   const already=docs.find(x=>x.id===d.id);
   if(!already)docs.push(d);
@@ -38,10 +53,10 @@ function openDoc(d){
 }
 function activate(d){
   $('toast').hidden=true;
-  if(doc)store.set(doc.id,{tab,selected,filter,typeFilter,linear,zoom,focusPos,labels});
+  if(doc)store.set(doc.id,{tab,selected,filter,typeFilter,linear,zoom,focusPos,labels,annotationPage});
   doc=d;
   const s=store.get(d.id)||{};
-  tab=s.tab||(d.sequence?'map':countExtras(d)?'records':'file');selected=s.selected??null;filter=s.filter||'';linear=s.linear||false;zoom=s.zoom||1;labels=s.labels??true;focusPos=s.focusPos||0;
+  tab=s.tab||(d.sequence?'map':d.trace?'trace':countExtras(d)?'records':'file');selected=s.selected??null;filter=s.filter||'';linear=s.linear||false;zoom=s.zoom||1;labels=s.labels??true;focusPos=s.focusPos||0;
   typeFilter=s.typeFilter||'';
   const types=[...new Set(d.features.map(a=>a.kind))].sort();
   if(!types.includes(typeFilter))typeFilter='';
@@ -53,7 +68,7 @@ function activate(d){
   $('documents').hidden=docs.length<2;
   $('documents').innerHTML=docs.map((f,i)=>`<div data-doc="${i}" class="${f===doc?'current':''}"><span class="ellipsis" title="${esc(f.name)}">${esc(f.name)}</span><button class="bare" data-close="${i}" aria-label="Close document"><i>${icon('x')}</i></button></div>`).join('');
   $('documents').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
-  refreshList();detail();showTab(tab);
+  refreshList(s.annotationPage);detail();showTab(tab);
   if(d.warnings.length)toast(d.warnings[0],true);
 }
 function closeDoc(d){
@@ -65,7 +80,15 @@ function closeDoc(d){
   activate(d===doc?docs[docs.length-1]:doc);
   if(d!==sample)store.delete(d.id);
 }
-function refreshList(){
+// Bound the live DOM for large files. Searches, map rendering, sequence
+// highlights and exports always use the complete filtered index.
+const annotationsPerPage=200;
+let annotationPage=0;
+function pageAnnotations(){
+  const start=annotationPage*annotationsPerPage;
+  return visible.slice(start,start+annotationsPerPage);
+}
+function refreshList(page){
   const needle=filter.trim().toLowerCase();
   visible=doc.features.map((_,i)=>i).filter(i=>{
     const a=doc.features[i];
@@ -78,16 +101,38 @@ function refreshList(){
   });
   if(selected!==null&&!visible.includes(selected)){selected=null;focusPos=0}
   $('total').textContent=visible.length!==doc.features.length?visible.length+' / '+doc.features.length:fmt(visible.length);
-  $('list').innerHTML=visible.map(i=>{
+  const pages=Math.ceil(visible.length/annotationsPerPage);
+  $('annotationPages').hidden=pages<=1;
+  $('annotationPage').innerHTML=Array.from({length:pages},(_,i)=>{
+    const start=i*annotationsPerPage;
+    return `<option value="${i}">${fmt(start+1)}–${fmt(Math.min(start+annotationsPerPage,visible.length))}</option>`;
+  }).join('');
+  renderAnnotationPage(page??Math.floor(visible.indexOf(selected)/annotationsPerPage));
+}
+function renderAnnotationPage(page){
+  const last=Math.ceil(visible.length/annotationsPerPage)-1;
+  annotationPage=Math.max(0,Math.min(page,last));
+  $('annotationPage').value=annotationPage;
+  $('previousAnnotations').disabled=annotationPage===0;
+  $('nextAnnotations').disabled=annotationPage>=last;
+  $('list').scrollTop=0;
+  $('list').innerHTML=pageAnnotations().map(i=>{
     const a=doc.features[i],p=a.segments[0];
     return `<button class="item ${i===selected?'active':''}" data-feature="${i}" title="${esc(a.name+' · '+coordinates(a))}">${dot(i)}<span class="copy"><b>${esc(a.name)}</b><small>${esc(a.kind)} ${arrow(a)}</small></span><span class="pos">${p?posLabel(p):'—'}${a.segments.length>1?' +'+(a.segments.length-1):''}</span></button>`;
   }).join('')||`<div class="blank">${filter?'No matching annotations.':'No feature records in this document.'}</div>`;
   $('list').querySelector('.active')?.scrollIntoView({block:'nearest'});
 }
+function changeAnnotationPage(page){
+  renderAnnotationPage(page);
+  if(tab==='features')featureTable();
+}
+$('previousAnnotations').onclick=()=>changeAnnotationPage(annotationPage-1);
+$('nextAnnotations').onclick=()=>changeAnnotationPage(annotationPage+1);
+$('annotationPage').onchange=e=>changeAnnotationPage(+e.target.value);
 function detail(){
   const a=doc.features[selected];
   if(!a){
-    $('detail').innerHTML=doc===sample?'<h3>Explore the example</h3><p>Choose a colored region to inspect it. Open your own .dna file with ⌘O or drop it into the window.</p>':
+    $('detail').innerHTML=doc===sample?'<h3>Explore the example</h3><p>Choose a colored region to inspect it. Open your own .dna file with '+shortcut('O')+' or drop it into the window.</p>':
       '<h3>Annotation details</h3><p>Select a feature to view its coordinates and qualifiers.</p>'+(doc.warnings.length?'<button class="bare notice" data-goto="file">View file notices</button>':'');
     return;
   }
@@ -109,6 +154,9 @@ function status(){
 }
 function choose(i){
   selected=i;focusPos=doc.features[i]?.segments.find(s=>s.kind!=='gap')?.start||0;
+  if(i!==null&&!pageAnnotations().includes(i)){
+    changeAnnotationPage(Math.floor(visible.indexOf(i)/annotationsPerPage));
+  }
   $('list').querySelector('.active')?.classList.remove('active');
   const row=$('list').querySelector('[data-feature="'+i+'"]');
   row?.classList.add('active');row?.scrollIntoView({block:'nearest'});
@@ -122,13 +170,17 @@ function choose(i){
   }
 }
 function showTab(key){
-  const needsSequence=k=>['map','sequence','features'].includes(k);
+  if(!Array.from(document.querySelectorAll('[data-tab]')).some(b=>b.dataset.tab===key))return;
+  const needsSequence=k=>['map','sequence','features','analyze'].includes(k);
   if(!doc.sequence&&needsSequence(key))return;
-  document.querySelector('main').classList.toggle('full',['records','library'].includes(key)||!doc.sequence);
+  document.querySelector('main').classList.toggle('full',['records','library','trace','gel','compare','analyze'].includes(key)||!doc.sequence);
   tab=key;
   for(const b of document.querySelectorAll('[data-tab]')){
-    b.classList.toggle('active',b.dataset.tab===key);b.disabled=!doc.sequence&&needsSequence(b.dataset.tab);
+    b.classList.toggle('active',b.dataset.tab===key);
+    if(b.dataset.tab===key)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+    b.disabled=!doc.sequence&&needsSequence(b.dataset.tab);
   }
+  document.querySelector('nav .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
   const box=$('surface');box.className=tab;box.onscroll=null;box.innerHTML='';box.scrollTop=box.scrollLeft=0;
   status();
   if(tab==='map'){
@@ -141,6 +193,10 @@ function showTab(key){
   else if(tab==='features'){featureTable()}
   else if(tab==='file'){fileView()}
   else if(tab==='records'){recordsView()}
+  else if(tab==='analyze'){analyzeView()}
+  else if(tab==='compare'){compareView()}
+  else if(tab==='gel'){gelView()}
+  else if(tab==='trace'){traceView()}
   else if(tab==='library'){libraryView()}
 }
 function renderMap(){
@@ -156,8 +212,10 @@ function setZoom(next){
   b.scrollLeft=x*b.scrollWidth-b.clientWidth/2;b.scrollTop=y*b.scrollHeight-b.clientHeight/2;
 }
 function featureTable(){
-  $('tools').innerHTML='<h2>Features</h2><span class="badge">'+fmt(visible.length)+'</span><div class="grow"></div><button data-save="tsv">Export table</button>';
-  $('surface').innerHTML='<table><thead><tr><th>Name</th><th>Type</th><th>Range</th><th>Direction</th></tr></thead><tbody>'+visible.map(i=>{
+  const range=visible.length>annotationsPerPage?$('annotationPage').selectedOptions[0].textContent+' of ':'';
+  $('tools').innerHTML='<h2>Features</h2><span class="badge">'+range+fmt(visible.length)+'</span><div class="grow"></div><button data-save="tsv" title="Export all matching annotations">Export table</button>';
+  $('surface').scrollTop=0;
+  $('surface').innerHTML='<table><thead><tr><th>Name</th><th>Type</th><th>Range</th><th>Direction</th></tr></thead><tbody>'+pageAnnotations().map(i=>{
     const a=doc.features[i];
     return `<tr data-feature="${i}" class="${selected===i?'activeRow':''}"><td>${dot(i)}${esc(a.name)}</td><td class="type">${esc(a.kind)}</td><td>${esc(coordinates(a))}</td><td>${arrow(a)||'—'}</td></tr>`
   }).join('')+'</tbody></table>'+(!visible.length?'<div class="blank">No matching features.</div>':'');
@@ -224,7 +282,7 @@ function fileView(){
   $('tools').innerHTML='<h2>File details</h2><div class="grow"></div><button data-save="json">Export structure</button>';
   $('surface').innerHTML=doc.warnings.map(w=>'<div class="warning">'+esc(w)+'</div>').join('')+
     (doc.rows?.length?'<h2>Saved alignment rows</h2><p class="muted">Displayed as stored. Scroll horizontally to read each row.</p><div class="stored">'+doc.rows.map(r=>`<div><b title="${esc(r.title)}">#${r.group} · ${esc(short(r.title,20))} ${r.same===false?'△':''}</b><code>${esc(r.letters)}</code></div>`).join('')+'</div>':'')+
-    (doc!==sample?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this Mac">${esc(doc.note)}</textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:'')+
+    (doc!==sample?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this device">${esc(doc.note)}</textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:'')+
     '<h2>Document metadata</h2>'+fileDetails()+
     (doc.packets.length?`<h2>Packet directory</h2><p class="muted">Offsets start at zero. Sizes exclude the five-byte packet header.</p><br><table><thead><tr><th>Offset</th><th>Type</th><th>Contents</th><th>Bytes</th></tr></thead><tbody>`+
     doc.packets.map(p=>`<tr><td>${fmt(p.offset)}</td><td>${p.code}</td><td>${esc(p.label)}</td><td>${fmt(p.size)}</td></tr>`).join('')+'</tbody></table>':'');
@@ -266,12 +324,17 @@ function receive(action,data){
     case 'success':toast(data);break;
     case 'error':toast(data,true);break;
     case 'saved':{
-      const savedDoc=docs.find(f=>f.id===data);
-      if(savedDoc&&savedDoc.note===savedDoc.sending)savedDoc.dirty=false;
-      if(data===doc.id&&$('saved')&&!doc.dirty)$('saved').textContent='Saved on this Mac';
+      const savedDoc=docs.find(f=>f.id===data.id);
+      if(!savedDoc||savedDoc.sending!==data.request)break;
+      savedDoc.dirty=false;
+      savedDoc.sending=null;
+      if(savedDoc===doc&&$('saved'))$('saved').textContent='Saved on this device';
       break;
     }
     case 'find':{
+      if(tab==='analyze')showTab('features');
+      if(tab==='compare'&&$('compareSearch')){$('compareSearch').focus();$('compareSearch').select();break}
+      if(['gel','trace','compare'].includes(tab))showTab('records');
       if(!doc.sequence&&tab==='file')showTab('records');
       const field=$('libraryQuery')||$('recordQuery')||$('filter');field.focus();field.select();break;
     }
@@ -282,7 +345,13 @@ $('filter').oninput=()=>{
   if(tab==='map')renderMap();else if(tab==='features')featureTable();else if(tab==='sequence')sequenceView();
 };
 document.addEventListener('input',e=>{
-  if(e.target.id==='note'){doc.note=e.target.value;if(!doc.dirty)native('dirty',{id:doc.id});doc.dirty=true;$('saved').textContent='Unsaved changes'}
+  if(e.target.id!=='note')return;
+  // A save in flight may have cleared the native guard for the previous edit.
+  if(!doc.dirty||doc.sending)native('dirty',{id:doc.id});
+  doc.sending=null;
+  doc.note=e.target.value;
+  doc.dirty=true;
+  $('saved').textContent='Unsaved changes';
 });
 document.addEventListener('keydown',e=>{
   if($('options').open)return;
@@ -328,6 +397,7 @@ document.addEventListener('click',e=>{
 });
 let resizeTimer;
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{
+  document.querySelector('nav .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
   if(tab==='sequence'){focusPos=Math.min(doc.sequence.length,Math.floor($('surface').scrollTop/37)*perLine+1);sequenceView()}
 },100)});
 openDoc(sample);native('ready');

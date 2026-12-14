@@ -4,6 +4,23 @@ cd "$(dirname "$0")/.."
 APP=${1:-build/soongGDE.app}
 if [[ -d /Library/Developer/CommandLineTools ]]; then export DEVELOPER_DIR=/Library/Developer/CommandLineTools; fi
 for f in Web/*.js; do node --check "$f"; done
+node Tests/alignment.js
+python3 Tests/statistics.py
+python3 Tests/trace.py
+if [[ "$(uname -s)" == Linux ]]; then
+  build/shelf-check
+  python3 Tests/text_formats.py
+  /usr/bin/python3 Tests/linux_session.py
+  if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    /usr/bin/python3 Tests/linux_ui.py
+  elif command -v xvfb-run >/dev/null; then
+    xvfb-run -a /usr/bin/python3 Tests/linux_ui.py
+  else
+    echo 'Use a desktop session or install Xvfb for the GTK tests.' >&2
+    exit 1
+  fi
+  exit 0
+fi
 plutil -lint "$APP/Contents/Info.plist"
 codesign --verify --deep --strict "$APP"
 codesign --verify --deep --strict /Applications/SnapGene.app

@@ -4,6 +4,8 @@ if(files.length){
   const deadline=Date.now()+7000;
   while(doc.id!==files[0].id && Date.now()<deadline)await new Promise(r=>setTimeout(r,40));
   check(doc.id===files[0].id,'native document load and WebKit delivery');
+  if(doc.members?.length)check(doc.page===0&&doc.sequence===doc.members[0].sequence&&
+    doc.features.length===doc.members[0].features.length,'first member restored');
   async function until(condition,msg){
     const stop=Date.now()+3500;
     while(!condition()&&Date.now()<stop)await new Promise(r=>setTimeout(r,30));
@@ -41,6 +43,15 @@ $('filter').value='marker';$('filter').dispatchEvent(new Event('input',{bubbles:
 $('filter').value='';$('filter').dispatchEvent(new Event('input',{bubbles:true}));
 check(!new DOMParser().parseFromString(exportText('svg'),'image/svg+xml').querySelector('parsererror'),'SVG');
 check(exportText('tsv').split('\n').length===12,'TSV');check(JSON.parse(exportText('json')).sequenceLength===6000,'JSON');
+for(const n of [1,4,10,23,57]){
+  for(const asLinear of [true,false]){
+    const map=drawMap({...sample,sequence:'N'.repeat(n)},[],null,true,asLinear);
+    const labels=Array.from(new DOMParser().parseFromString(map,'image/svg+xml').querySelectorAll('text'))
+      .map(t=>t.textContent).filter(t=>/^[0-9.]+$/.test(t));
+    check(labels.every(t=>Number.isInteger(+t)&&+t>=1&&+t<=n)&&new Set(labels).size===labels.length,'integer coordinates');
+    if(n<=10)check(labels.length===n,'one label per position');
+  }
+}
 const imageData=await rasterMap(exportText('svg'));
 check(imageData.startsWith('iVBORw0KGgo'),'PNG generated');
 click('#optionsButton');check($('options').open,'settings dialog');
@@ -51,7 +62,7 @@ check(prefs.letters===14&&prefs.group===10,'defaults');
 $('typeChoice').value='marker';$('typeChoice').dispatchEvent(new Event('change',{bubbles:true}));
 check(visible.length===2,'filter by feature type');
 $('typeChoice').value='';$('typeChoice').dispatchEvent(new Event('change',{bubbles:true}));
-click('[data-tab="records"]');check(document.querySelector('.records dd'),'empty summary');
+click('[data-tab="records"]');check(document.querySelectorAll('.recordNode').length===4,'example history');
 click('[data-tab="library"]');check($('storeGroup').disabled,'demo cannot be saved');
 for(const f of files){
   receive('document',f);
@@ -85,12 +96,13 @@ for(const f of files){
   check($('drawing'),'map exists');
   if(f.features.some(a=>a.segments.length)){
     const ix=f.features.findIndex(a=>a.segments.length);
+    if(!$('list').querySelector('[data-feature="'+ix+'"]'))changeAnnotationPage(Math.floor(visible.indexOf(ix)/annotationsPerPage));
     click('#list [data-feature="'+ix+'"]');
     check(selected!==null,'feature select');
     showTab('sequence');
     check(document.querySelector('mark'),'real sequence highlight');
     jumpTo(f.sequence.length);check(document.querySelector('.spot'),'go to end');
-    showTab('features');check(document.querySelectorAll('tbody tr').length===f.features.length,'real annotations');
+    showTab('features');check(visible.length===f.features.length&&document.querySelectorAll('tbody tr').length===pageAnnotations().length,'real annotations');
   }
   check(!new DOMParser().parseFromString(exportText('svg'),'image/svg+xml').querySelector('parsererror'),'real SVG');
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 // A text record keeps the original letters and coordinates as archived in the
-// document. The viewer never makes an alignment or changes the source text.
+// document. Display calculations use separate copies.
 struct TextMember: Codable {
     let title: String
     var sequence: String
@@ -27,7 +27,9 @@ enum TextDocuments {
         }
         if text.first=="\u{feff}" {text.removeFirst()}
         guard text.utf8.lazy.filter({$0==10 || $0==13}).prefix(1200001).count<=1200000 else {throw ReadIssue("Too many text lines.")}
-        let lines=text.split(whereSeparator:{$0.isNewline}).map(String.init).filter{!clean($0).isEmpty}
+        let lines=text.split(whereSeparator:{$0.isNewline}).compactMap { line in
+            line.allSatisfy({$0.isWhitespace}) ? nil : String(line)
+        }
         guard let first=lines.first else {throw ReadIssue("Empty text document.")}
         var parts=[TextMember]()
         var total=0,annotations=0
@@ -42,18 +44,26 @@ enum TextDocuments {
         let kind:String
         if first.hasPrefix(">") {
             kind="FASTA"
-            var title="",seq=""
+            var title="",seq=[UInt8]()
+            seq.reserveCapacity(min(data.count,Reader.maxLetters))
+            func finish() throws {
+                try add(TextMember(title:title,sequence:String(decoding:seq,as:UTF8.self),metadata:[["Header",title]]))
+                seq.removeAll(keepingCapacity:true)
+            }
             for (i,line) in lines.enumerated() {
                 if line.hasPrefix(">") {
-                    if i>0 {try add(TextMember(title:title,sequence:seq,metadata:[["Header",title]]))}
+                    if i>0 {try finish()}
                     title=clean(String(line.dropFirst()))
                     if title.isEmpty {title="Record \(parts.count+1)"}
-                    seq=""
                 } else if !line.hasPrefix(";") {
-                    seq+=try letters(line)
+                    for byte in line.utf8 where byte != 9 && byte != 32 {
+                        guard Reader.validLetter(byte) else {throw ReadIssue("Unexpected character in a stored sequence.")}
+                        guard total+seq.count<Reader.maxLetters else {throw ReadIssue("Too many letters in this document.")}
+                        seq.append(byte)
+                    }
                 }
             }
-            try add(TextMember(title:title,sequence:seq,metadata:[["Header",title]]))
+            try finish()
         } else if first.hasPrefix("@") {
             kind="FASTQ"
             var i=0

@@ -1,0 +1,64 @@
+#refLabel{display:flex;align-items:center;gap:9px;color:var(--dim);font-size:12px}
+#compareRef{max-width:32vw;color:var(--ink)}
+#compareContent{max-width:1280px;padding:24px clamp(15px,4vw,56px) 48px;margin:auto;line-height:1.5}
+#compareContent h2{font-size:18px;overflow-wrap:anywhere}
+#compareContent p.muted{font-size:13px;line-height:1.65}
+#compareContent .row,.compareHead,.compareBar,.compareActions,.compareLegend{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.compareHead>div:first-child,.compareHead>h2{flex:1}
+.compareHead button{font-size:12px}
+.comparePick{max-width:860px;margin:auto}
+.comparePick p{margin:5px 0 16px}
+.comparePick input[type=checkbox],.comparePick input[type=radio]{cursor:pointer}
+.comparePick td:first-child,.comparePick td:last-child,.comparePick th:first-child,.comparePick th:last-child{width:1%;white-space:nowrap;text-align:center}
+.comparePick td:nth-child(3){white-space:nowrap}
+#compareChoices{border:1px solid var(--edge);border-radius:8px;max-height:40vh;overflow:auto;margin:12px 0}
+#compareChoices tr:has([type=checkbox]:checked){background:var(--pale)}
+#compareChoices th{white-space:nowrap}
+#compareChoices label{display:block;cursor:pointer;font-weight:550}
+.compareActions{border-top:1px solid var(--edge);margin-top:14px;padding:18px 0 8px;justify-content:space-between}
+#compareSearch,#compareColumn,#compareMethod{border:1px solid var(--edge);border-radius:6px;padding:7px 9px}
+#compareMethod{margin-left:6px}
+#compareSearch{min-width:100px;flex:1}
+.compareMetrics{display:grid;grid-template-columns:repeat(4,1fr);margin:22px 0;gap:12px}
+.compareMetrics div{display:flex;flex-direction:column;gap:3px;padding-left:20px;border-left:1px solid var(--edge)}
+.compareMetrics div:first-child{border:0;padding-left:0}
+.compareMetrics b{font-size:22px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.compareMetrics span,.compareLegend{font-size:12px;color:var(--dim)}
+.compareBox{border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:var(--paper)}
+.compareBar{padding:12px 16px}
+.compareBar button{font-size:12px;padding:6px 9px}
+#previousChange svg{transform:rotate(180deg)}
+#compareColumn{margin-left:4px;font:13px var(--mono);width:88px}
+.diffOverview{position:relative;height:36px;margin:0 15px 8px}
+.diffOverview svg{width:100%;height:23px;display:block;fill:var(--green);opacity:.65}
+#compareSlider{position:absolute;inset:0;cursor:pointer;accent-color:var(--green);margin:0;width:100%;height:100%;padding-top:16px;background:none}
+#compareGrid{border-block:1px solid var(--edge);overflow:auto}
+.alignedRow{display:flex;white-space:pre;align-items:center;line-height:32px}
+.alignedRow:nth-child(odd){background:var(--faint)}
+.alignedRow.reference,.alignedRow.consensus{color:var(--green);background:var(--pale);font-weight:600}
+.alignedRow b{padding:0 12px;width:25%;font-weight:550;font-size:12px}
+.alignedRow small{font-weight:600;font-size:10px;text-transform:uppercase}
+.alignedRow code{font:14px/32px var(--mono);border-left:1px solid var(--edge);padding-left:6px}
+.alignedRow span{display:inline-block;width:13px;text-align:center;cursor:pointer}
+.alignedRow .diff,.compareLegend b{background:var(--amber);color:var(--caution);font-weight:700}
+.alignedRow .cursor{box-shadow:inset 1px 0 var(--green),inset -1px 0 var(--green)}
+.alignedRow span:hover{outline:1px solid var(--green);outline-offset:-1px}
+.compareLegend{padding:10px 16px;gap:14px}
+.compareLegend b{padding:1px 4px}
+.compareExplain{margin:12px 0 24px}
+#compareStats td:not(:first-child),#compareStats th:not(:first-child){text-align:right;white-space:nowrap}
+#compareStats td:first-child{min-width:115px}
+@media(max-width:650px){
+  #compareContent{padding:15px 10px 40px}
+  .compareHead>div:first-child{flex-basis:100%}
+  #refLabel{flex:1;justify-content:end}
+  #compareRef{max-width:45vw}
+  .compareMetrics{grid-template-columns:repeat(2,1fr);margin:17px 0}
+  .compareMetrics div:nth-child(odd){border:0;padding-left:0}
+  .compareMetrics b{font-size:18px}
+  .compareBar,.compareLegend{padding:9px;gap:6px}
+  .alignedRow b{padding:0 5px}
+  .alignedRow small{display:none}
+  .compareLegend .grow{display:none}
+  #compareChoices td,#compareChoices th{padding:7px 5px}
+}

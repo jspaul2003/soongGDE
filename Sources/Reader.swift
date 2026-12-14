@@ -13,6 +13,7 @@ struct ReadIssue: LocalizedError {
 struct Segment: Codable {
     let start, end: Int
     let kind, color, label: String
+    var custom: Bool?
 }
 struct Annotation: Codable {
     let name, kind: String
@@ -20,6 +21,7 @@ struct Annotation: Codable {
     let hidden: Bool
     var segments: [Segment] = []
     var fields: [[String]] = []
+    var comment: String?
 }
 struct Packet: Codable {
     let code, offset, size: Int
@@ -62,6 +64,10 @@ struct Record: Codable {
     var flags: Int?
     var sequence = ""
     var circular = false
+    var structure: String?
+    var recordTitle: String?
+    var recordDescription: String?
+    var recordAlphabet: String?
     var features: [Annotation] = []
     var metadata: [[String]] = []
     var packets: [Packet] = []
@@ -225,6 +231,7 @@ enum Reader {
     static func read(_ bytes: Data, name: String) throws -> Record {
         guard bytes.count <= maxFile, !bytes.isEmpty else { throw ReadIssue("Empty file or file larger than 64 MiB.") }
         let id = digest(bytes)
+        if bytes.first == 123 { return try TextDocuments.snapshot(bytes, name:name, id:id) }
         if bytes.starts(with:"ABIF".utf8) { return try abif([UInt8](bytes),name,id) }
         if bytes.starts(with:".scf".utf8) || bytes.starts(with:[174,90,84,82,13,10,26,10]) {
             return try traceDirectory([UInt8](bytes),name,id)

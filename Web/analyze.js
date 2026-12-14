@@ -104,6 +104,7 @@ const analyzeView=(()=>{
           <button data-analysis="overview">Overview</button>
           <button data-analysis="translation">Translation</button>
           <button data-analysis="usage">Codon usage</button>
+          <button data-analysis="structure">Structure</button>
         </div>
         <div class="grow"></div>
         <label id="frameLabel">Frame <select id="analysisFrame"><option value="0">+1</option>
@@ -113,17 +114,20 @@ const analyzeView=(()=>{
     let stats,computed;
     function render(){
       const nucleotide=state.kind==='nucleotide';
-      if(!nucleotide)state.mode='overview';
-      const showTriplets=state.mode!=='overview';
+      const structure=state.mode==='structure';
+      const showTriplets=['translation','usage'].includes(state.mode);
       for(const b of document.querySelectorAll('[data-analysis]')){
-        b.hidden=!nucleotide&&b.dataset.analysis!=='overview';
+        b.hidden=!nucleotide&&['translation','usage'].includes(b.dataset.analysis);
         b.classList.toggle('on',b.dataset.analysis===state.mode);
         b.setAttribute('aria-pressed',String(b.dataset.analysis===state.mode));
       }
-      $('analysisViews').hidden=!nucleotide;
+      $('analysisViews').hidden=state.kind==='protein';
+      $('analysisExport').hidden=structure;
       $('frameLabel').hidden=!showTriplets;
       $('analysisFrame').value=state.offset;
-      if(showTriplets){
+      if(structure){
+        structureView();
+      }else if(showTriplets){
         if(computed?.offset!==state.offset)computed=SequenceStats.triplets(letters,state.offset);
         tripletPage(state,letters,computed);
       }else{

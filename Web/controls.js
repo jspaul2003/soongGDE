@@ -50,16 +50,17 @@ function adjustPage(d,i){
 }
 function pageSelector(d){
   if(!d.members?.length)return '';
-  return `<select aria-label="Record in file" title="Select a record" id="pageChoice">${d.members.map((v,i)=>`<option value="${i}" ${i===(d.page||0)?'selected':''}>${i+1}/${d.members.length} · ${esc(short(v.title,70))}</option>`).join('')}</select>`;
+  return `<select aria-label="Record in file" title="Select a record" id="pageChoice">${d.members.map((v,i)=>`<option value="${i}" ${i===(d.page||0)?'selected':''}>${i+1}/${d.members.length} · ${esc(short(currentLabel(d,i),70))}</option>`).join('')}</select>`;
 }
-function currentLabel(d){
-  return d.members?.length?d.members[d.page||0].title:baseName(d);
+function currentLabel(d,index=d.page||0){
+  const stored=d.metadata?.find(([k])=>k==='Record'||(['FASTA','FASTQ'].includes(d.kind)&&k==='Header'));
+  return AnnotationEdits.info(d,index)?.title||d.members?.[index]?.title||d.recordTitle||stored?.[1]||baseName(d);
 }
 function pageFile(d){
   return baseName(d)+(d.members?.length?' - record '+((d.page||0)+1):'');
 }
 function pageList(d){
-  return (d.members||[]).map((item,i)=>({index:i+1,title:item.title,length:item.sequence.length,features:item.features.length,units:item.units}));
+  return (d.members||[]).map((item,i)=>({index:i+1,title:currentLabel(d,i),length:item.sequence.length,features:item.features.length,units:item.units}));
 }
 function pageIndexHtml(){
   const pages=pageList(doc);if(!pages.length)return '';
@@ -68,7 +69,7 @@ function pageIndexHtml(){
   return recordHeading('Records in this file',matching.length,'Select any title to open its sequence. The personal note belongs to the whole file.')+'<div class="reportBox">'+matching.map(p=>`<button class="memberLine ${p.index===1+(doc.page||0)?'chosen':''}" data-page="${p.index-1}"><span class="badge">${p.index}</span><span class="ellipsis">${esc(p.title)}</span><span class="grow"></span><small>${fmt(p.length)} ${esc(p.units)}</small></button>`).join('')+'</div>';
 }
 function segmentTint(i,seg){
-  return prefs.palette==='source'&&/^#[a-f0-9]{6}$/i.test(seg?.color||'')?seg.color:palette[i%palette.length];
+  return (seg?.custom||prefs.palette==='source')&&/^#[a-f0-9]{6}$/i.test(seg?.color||'')?seg.color:palette[i%palette.length];
 }
 async function rasterMap(svg){
   const img=new Image();

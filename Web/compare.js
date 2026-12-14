@@ -14,7 +14,8 @@ const compareView=(()=>{
     for(const d of docs){
       if(d===sample||!d.sequence)continue;
       for(const [i,r] of (d.members?.length?d.members:[d]).entries()){
-        const title=r.title?d.name+' · '+(i+1)+' · '+short(r.title.slice(0,180),130):d.name;
+        const title=d.members?.length?d.name+' · '+(i+1)+' · '+short(currentLabel(d,i).slice(0,180),130):
+          AnnotationEdits.info(d)?.title||d.name;
         list.push({key:d.id+'@'+i,title,letters:r.sequence});
       }
     }

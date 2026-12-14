@@ -1,6 +1,7 @@
 #analysisContent{padding:24px clamp(16px,4vw,56px) 60px;max-width:1220px;margin:auto;line-height:1.5}
 #analysisContent .row{gap:10px;flex-wrap:wrap}
 #analysisContent .group button{font-size:12px}
+#analysisViews .group{max-width:100%;flex-wrap:wrap;row-gap:4px}
 #analysisContent button.on{background:var(--pale);color:var(--green)}
 #analysisContent p.muted{line-height:1.65;font-size:13px;margin:8px 0 14px}
 #analysisContent .reportBox{max-height:none;overflow:visible}

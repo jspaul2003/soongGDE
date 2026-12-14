@@ -1,6 +1,84 @@
 import Cocoa
+import Darwin
 import WebKit
 import UniformTypeIdentifiers
+
+private struct AnnotationFiles {
+    let directory: URL
+    static let limit = 4 * 1024 * 1024
+
+    static func digest(_ id: String) -> Bool {
+        id.utf8.count == 64 && id.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+    static func envelope(_ bytes: Data) -> [String:Any]? {
+        guard let object = try? JSONSerialization.jsonObject(with: bytes) as? [String:Any],
+              let version = object["version"] as? NSNumber,
+              CFGetTypeID(version) != CFBooleanGetTypeID(), version == 1 else { return nil }
+        return object
+    }
+    static func accepts(_ ext: String, _ text: String, _ bytes: Data) -> Bool {
+        if ext == "gde" {
+            guard bytes.count <= 32 * 1024 * 1024, let object = envelope(bytes),
+                  object["format"] as? String == "soongGDE annotations",
+                  let source = object["source"] as? String else { return false }
+            return source == "sample" || digest(source)
+        }
+        if ext == "gff3" {
+            let lines = text.split(whereSeparator: { $0.isNewline })
+            return lines.first == "##gff-version 3" && lines.dropFirst().allSatisfy {
+                $0.hasPrefix("##sequence-region ") || (!$0.hasPrefix("#") && $0.split(separator:"\t",omittingEmptySubsequences:false).count == 9)
+            }
+        }
+        return true
+    }
+    private func path(_ id: String) throws -> URL {
+        guard Self.digest(id),
+              (try? FileManager.default.destinationOfSymbolicLink(atPath:directory.path)) == nil else {
+            throw ReadIssue("Invalid annotation storage location.")
+        }
+        return directory.appendingPathComponent(id+".json")
+    }
+    func read(_ id: String) throws -> String? {
+        let file = try path(id)
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        if fd < 0 && errno == ENOENT { return nil }
+        guard fd >= 0 else { throw ReadIssue("Cannot read annotation file.") }
+        let stream = FileHandle(fileDescriptor:fd,closeOnDealloc:true)
+        defer { try? stream.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= Self.limit else {
+            throw ReadIssue("Expected a regular annotation file up to 4 MiB.")
+        }
+        let bytes = try stream.read(upToCount:Self.limit+1) ?? Data()
+        guard bytes.count == info.st_size, let text = String(data:bytes,encoding:.utf8) else {
+            throw ReadIssue("Cannot read annotation text.")
+        }
+        return text
+    }
+    func write(_ id: String, text: String, sources: Set<URL>) throws {
+        let file = try path(id)
+        let fm = FileManager.default
+        guard (try? fm.destinationOfSymbolicLink(atPath:file.path)) == nil,
+              !sources.contains(file.resolvingSymlinksInPath().standardizedFileURL) else {
+            throw ReadIssue("Cannot safely replace this annotation file.")
+        }
+        let data = Data(text.utf8)
+        guard data.count <= Self.limit, let object = Self.envelope(data), object.count == 3,
+              object["source"] as? String == id, object["pages"] is [Any] else {
+            throw ReadIssue("Expected matching annotation edits up to 4 MiB.")
+        }
+        try fm.createDirectory(at:directory,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        // Create privately before publishing the complete file with one rename.
+        let temp = directory.appendingPathComponent(UUID().uuidString)
+        let fd = open(temp.path,O_CREAT | O_EXCL | O_WRONLY,0o600)
+        guard fd >= 0 else { throw ReadIssue("Cannot create a private annotation file.") }
+        defer { try? fm.removeItem(at:temp) }
+        let stream = FileHandle(fileDescriptor:fd,closeOnDealloc:true)
+        try stream.write(contentsOf:data)
+        try stream.close()
+        guard rename(temp.path,file.path) == 0 else { throw ReadIssue("Cannot replace the annotation file.") }
+    }
+}
 
 final class FileView: WKWebView {
     var receiveFiles: (([URL])->Void)?
@@ -28,6 +106,11 @@ final class FileView: WKWebView {
     private var active = [String: Int]()
     private var paths=[String:URL]()
     private var dirty=Set<String>()
+    private var annotationDirty=Set<String>()
+    private var annotationErrors=Set<String>()
+    private var annotations: AnnotationFiles {
+        AnnotationFiles(directory:notes.deletingLastPathComponent().appendingPathComponent("Annotations",isDirectory:true))
+    }
     private var allowExit=false
     private var shelf: Shelf { Shelf(directory:notes.deletingLastPathComponent()) }
     private var sourceURLs = Set<URL>()
@@ -86,10 +169,10 @@ final class FileView: WKWebView {
         }
     }
     private func canExit() -> Bool {
-        if dirty.isEmpty || allowExit {return true}
+        if (dirty.isEmpty && annotationDirty.isEmpty) || allowExit {return true}
         let panel=NSAlert()
-        panel.messageText="Discard unsaved personal notes?"
-        panel.informativeText="Choose Keep Editing to return to the documents and save your notes in File."
+        panel.messageText="Discard unsaved changes?"
+        panel.informativeText="Choose Keep Editing to return to your annotations or personal notes."
         panel.addButton(withTitle:"Keep Editing")
         panel.addButton(withTitle:"Discard and Quit")
         allowExit = panel.runModal() == .alertSecondButtonReturn
@@ -169,7 +252,7 @@ final class FileView: WKWebView {
         p.allowsMultipleSelection = true
         p.canChooseDirectories = false
         p.message = "Open documents, saved records or trace directories."
-        p.allowedContentTypes = ["dna","rna","prot","dnaln","praln","gel","fasta","fa","faa","fna","fas","scf","ztr","ab1","abi","gb", "gbk", "gbff", "gbwithparts", "genbank", "gp", "gpff", "genpep", "genpept", "embl", "emb", "fq", "fastq", "aln", "clustal", "stockholm", "sto", "stk", "ffn", "frn", "fsa", "mpfa", "txt"].compactMap { UTType(filenameExtension:$0) }
+        p.allowedContentTypes = ["gde","dna","rna","prot","dnaln","praln","gel","fasta","fa","faa","fna","fas","scf","ztr","ab1","abi","gb", "gbk", "gbff", "gbwithparts", "genbank", "gp", "gpff", "genpep", "genpept", "embl", "emb", "fq", "fastq", "aln", "clustal", "stockholm", "sto", "stk", "ffn", "frn", "fsa", "mpfa", "txt"].compactMap { UTType(filenameExtension:$0) }
         p.beginSheetModal(for: window) { result in if result == .OK { self.open(p.urls) } }
     }
     private func send(_ action: String, _ data: Any = "") {
@@ -196,13 +279,20 @@ final class FileView: WKWebView {
                     let id=doc.id
                     let letters=doc.members.isEmpty ? doc.sequence.utf8.count : doc.members.reduce(0) { $0+$1.sequence.utf8.count }
                     let length=letters + doc.rows.reduce(0) { $0 + $1.letters.utf8.count } + (doc.trace?.samples.count ?? 0)
-                    let data = try JSONSerialization.jsonObject(with: JSONEncoder().encode(doc.displayRecord))
+                    guard var display = try JSONSerialization.jsonObject(with: JSONEncoder().encode(doc.displayRecord)) as? [String:Any] else {
+                        throw ReadIssue("Invalid document data.")
+                    }
+                    do {
+                        if let edits = try self.annotations.read(id) { display["annotationEdits"] = edits }
+                    } catch { display["annotationEditsError"] = true }
+                    let data = display
                     DispatchQueue.main.sync {
                         if self.active[id] == nil && (self.active.count >= 50 || self.active.values.reduce(0,+) + length > 24000000) {
                             self.send("error","Close some documents before opening more files.")
                         } else {
                             self.sourceURLs.insert(url.resolvingSymlinksInPath().standardizedFileURL)
                             if self.paths[id] == nil {self.paths[id]=url}
+                            if data["annotationEditsError"] as? Bool == true {self.annotationErrors.insert(id)}
                             self.active[id] = length
                             self.send("document",data)
                         }
@@ -254,8 +344,32 @@ final class FileView: WKWebView {
             op.showsPrintPanel=true
             op.run()
         case "open": pick()
-        case "close": active[id] = nil; paths[id]=nil; dirty.remove(id)
+        case "close":
+            guard !dirty.contains(id), !annotationDirty.contains(id) else {
+                send("error","Save or discard changes before closing this document.")
+                return
+            }
+            active[id] = nil; paths[id]=nil; annotationErrors.remove(id)
         case "dirty": if active[id] != nil { dirty.insert(id) }
+        case "annotationsDirty":
+            guard active[id] != nil, let changed = body["dirty"] as? Bool else {return}
+            if changed { annotationDirty.insert(id) } else { annotationDirty.remove(id) }
+        case "annotationsSave":
+            let request = body["request"] as? Int ?? -1
+            var reply: [String:Any] = ["id":id,"request":request]
+            do {
+                guard active[id] != nil, request >= 0, let text = body["text"] as? String else {
+                    throw ReadIssue("Invalid annotation save request.")
+                }
+                annotationDirty.insert(id)
+                guard !annotationErrors.contains(id) else { throw ReadIssue("Cannot replace unreadable annotation edits.") }
+                try annotations.write(id,text:text,sources:sourceURLs)
+                annotationDirty.remove(id)
+                send("annotationsSaved",reply)
+            } catch {
+                reply["message"] = "Could not save annotations. "+error.localizedDescription
+                send("annotationsError",reply)
+            }
         case "collectionSave","collectionLoad","collectionRemove":
             do {
                 if cmd=="collectionSave",let title=body["title"] as? String,let ids=body["ids"] as? [String] {
@@ -287,7 +401,7 @@ final class FileView: WKWebView {
             } catch { send("error","Could not save note. "+error.localizedDescription) }
         case "save":
             guard !testing else {return}
-            guard let ext = body["ext"] as? String, ["svg","tsv","txt","json","png","ris"].contains(ext),
+            guard let ext = body["ext"] as? String, ["svg","tsv","txt","json","png","ris","gff3","gde"].contains(ext),
                   let content = body["content"] as? String, let name = body["name"] as? String else { return }
             let payload:Data
             if ext=="png" {
@@ -295,7 +409,13 @@ final class FileView: WKWebView {
                     send("error","The map could not be rendered.");return
                 }
                 payload=bytes
-            } else {payload=Data(content.utf8)}
+            } else {
+                payload=Data(content.utf8)
+                guard AnnotationFiles.accepts(ext,content,payload) else {
+                    send("error","Invalid or oversized annotation export.")
+                    return
+                }
+            }
             let p = NSSavePanel()
             if let type = UTType(filenameExtension: ext) { p.allowedContentTypes = [type] }
             p.nameFieldStringValue = String(name.prefix(135)).replacingOccurrences(of:"/",with:"-")+"."+ext

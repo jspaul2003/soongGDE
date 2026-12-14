@@ -1,6 +1,6 @@
 # soongGDE
 
-soongGDE is an offline, read-only viewer for Linux and macOS. Open sequence files, inspect maps and annotations, compare records, view stored chromatograms and explore document history. The viewer needs no account or SnapGene installation.
+soongGDE is an offline sequence viewer and annotation editor for Linux and macOS. Mark a range in a record, save an annotated copy, compare records, inspect stored chromatograms and explore document history. The app preserves the source files and their sequence letters. It needs no account or SnapGene installation.
 
 ## Build and run
 
@@ -44,9 +44,22 @@ Use the moon or sun in the toolbar to switch between dark and light mode. To res
 
 1. Launch soongGDE and choose **Open files** or press **⌘O**. Drop files into the window to open several at once. The example uses invented intervals, placeholder letters and illustrative charts.
 2. Select a feature on the map or in the right sidebar. **⌘F** focuses the annotation filter. Match names, coordinates, types or qualifiers. Use the type picker to narrow the list. Above 200 matches, use the range picker beneath the filter to page through the sidebar and table together. Searches and TSV exports span all matching pages. Press **⌘1** for Map, **⌘2** for Sequence, **⌘3** for Features or **⌘4** for File. The selection follows you between views. Escape clears a selection.
-3. In Sequence, enter a one-based position and press **Go**, or enter literal text and use **Next**. Matching ignores case. Underlines identify annotated intervals. Selecting a feature highlights its segments. Overlapping features are individually available in the sidebar.
+3. In Sequence, enter a one-based position and press **Go**, or enter literal text and use **Next**. Matching ignores case. Select a colored track under the letters to highlight the whole annotation. Each line shows up to four tracks at a position. Choose **View all on this line** to search crowded lines.
 4. In File, review the document metadata, warnings and zero-based packet offsets. For an alignment, scroll the saved rows horizontally. A triangle marks a row that differs from the stored source after removing gaps.
-5. Press **⌘E** to export. The SVG or PNG reflects the current map layout, selection and filters. The TSV includes each visible annotation segment. The text report includes all feature names, metadata and your note. The JSON contains the packet directory and summary, excluding sequence letters and notes. Review exported content before sharing.
+5. Press **⌘E** to export. The SVG or PNG reflects the current map layout, selection and filters. The TSV includes each visible annotation segment and its annotation note. The text report includes all feature names, metadata and your personal note. The **File structure** JSON contains the packet directory and summary, excluding sequence letters and notes. Review exported content before sharing.
+
+## Edit annotations
+
+1. Open **Sequence** and drag across the letters. Use the **+** button showing the selected range. You can also choose **Add annotation** without selecting text and enter positions directly.
+2. Set a name, type, direction, color and optional annotation note. Positions start at 1 and include both endpoints. On a circular record an end before the start crosses the origin. Use **Additional ranges** for up to 64 ranges in total. The editor preserves complex stored locations such as gaps and text-only locations.
+3. Choose **Add annotation** to see the result in Sequence, Map and Features. Select a track and choose **Edit** to change or delete it. **Revert** restores an edited source annotation. **File → Edit record details** changes the title and description for the current record.
+4. Choose **Undo** or **Redo** in the sidebar or File view. The app keeps up to 30 steps per record in the current session. **File → Restore original** clears local changes to the selected record, including its title, description and supplied structure.
+
+The app automatically saves confirmed changes under `Annotations/` in the [local data folder](#browse-saved-records-and-collections). Identical files share edits by SHA-256. Each record in a file has its own changes. The limit is 4 MiB of edits per file. If saving fails, keep the document open and choose **Retry save** in the footer. Example edits last for the session.
+
+**Export → Annotated copy** saves a portable `.gde` file. Reopen it with **Open files** to continue on another machine. It contains the current record's unchanged letters, title, description, topology, source identifier, all annotations including hidden ones, their stored qualifiers and notes, and any supplied structure. Other records, file history, local paths and personal notes stay separate. Copies support up to 32 MiB, 8,388,608 letters, 40,000 annotations and 300,000 segments and qualifiers combined.
+
+**File → Import GFF3** accepts pasted [GFF3](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) annotations for one record. Include the version header and nine tab-separated columns. Omit FASTA text. Check the preview against the current record before importing. Import adds labels, types, ranges, directions, colors and notes. Rows with the same ID form one annotation. **Export → Annotation tracks** writes positioned segments as `sequence_feature` with the original type in `stored_type`. It skips gaps and unpositioned annotations. Use the annotated copy to preserve all parsed details.
 
 ## Review a record
 
@@ -59,6 +72,8 @@ Use the moon or sun in the toolbar to switch between dark and light mode. To res
 | Records | ⌘5 | Follow a saved branch of document history, search titles and step through the stored path. |
 
 **Analyze** counts overlapping annotation segments once and skips gap segments. Select a feature type to inspect its annotations. If a file leaves its alphabet unspecified, choose **Nucleotide** or **Protein** yourself. GC excludes unresolved symbols and gaps. Translation uses the [NCBI standard code, table 1](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi#SG1) in file order from position 1, 2 or 3. Gaps retain their positions. An unresolved triplet shows as `X`, a stop as `*`. Translation ends at the last complete triplet, including on circular maps. Select a triplet to open its source position. Codon shares use resolved triplets only. **Export counts** saves a JSON summary.
+
+**Analyze → Structure** shows an existing dot-bracket result for records up to 250,000 positions. Paste one dot or balanced parenthesis per position, including gaps. Whitespace is ignored. Choose **Save structure**, then select an arc to inspect its endpoints. This view does not predict folds.
 
 **Compare** accepts individual files or members of a multi-record file. Choose **Open records**, select a reference and at least one other record, then choose **Compare**. **Global alignment** strips gaps and computes minimum edit distance against the chosen reference. Each substitution, insertion and deletion costs one. When combining the pairs, insertions at the same reference boundary are left-aligned. This is a reference-based multiple alignment. The combined rows can depend on which reference you choose. The viewer accepts up to 32 selections of 250,000 letters each, with a shared budget of 20 million calculation cells. If the exact pairwise optimum cannot be established within that limit, it reports the limit.
 
@@ -98,7 +113,7 @@ Choose **Use existing columns** for equal-width records with gaps already in pla
 
 ## Tests and local analysis
 
-For Linux checks, build first, then run `Tests/check.sh` with Node.js, Python 3.9 or newer and Biopython. GTK checks use the system Python and a desktop session or `xvfb-run`. The tests create temporary files for notes and collections.
+For Linux checks, build first, then run `Tests/check.sh` with Node.js, Python 3.9 or newer and Biopython. GTK checks use the system Python and a desktop session or `xvfb-run`. The tests use temporary files to exercise notes, collections, local edits and reopening an annotated copy.
 
 For both platforms, the optional browser suite exercises the shared views with Playwright in WebKit and Chromium, including narrow windows. Install the Python Playwright package and its browser engines in your test environment, then run `python3 Tests/browser.py`.
 
@@ -121,12 +136,13 @@ The generated `Report/` directory stays local. Open `Report/SnapGene analysis.ht
 
 ## Project layout
 
-- `Sources/TextDocuments.swift` handles UTF-8 archives and multi-record navigation data.
+- `Sources/TextDocuments.swift` handles UTF-8 archives, annotated copies and multi-record navigation data.
 - `Sources/Reader.swift` reads container packets, XML and stored alignment rows.
 - `Sources/Collections.swift` manages saved local file lists and checksums.
 - `Sources/App.swift` implements the macOS host, Finder integration and its WebKit bridge.
 - `Sources/Linux/` contains the GTK host, local session storage, Swift reader command and C bindings for SHA-256 and XZ decoding.
 - `Web/` contains the shared views, statistics, alignment calculations, SVG and sequence renderers.
+- `Web/sequence.js` draws visible rows and maps text selections to positions. `Web/annotations.js` manages local changes, undo and portable copies. `Web/annotation-form.js` handles editing and `Web/annotation-files.js` handles GFF3. `Web/structure.js` displays supplied structures.
 - `Sources/Icon.swift` builds the original app icon.
 - `Analysis/` contains the static analyzer and report template.
 - `Tests/` contains the independent comparisons, malformed-input tests and WebKit checks.

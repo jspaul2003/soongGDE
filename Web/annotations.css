@@ -1,0 +1,75 @@
+#finder .newFeature,#annotationActions button,#annotationStatus{font-size:12px;padding:5px 7px;gap:4px}
+#finder .newFeature,#annotationActions [data-annotate=new],#annotationStatus{color:var(--green)}
+#finder .newFeature svg,#annotationActions svg{width:15px;height:15px}
+#annotationActions{display:flex;align-items:center;gap:5px;padding:8px 13px;border-top:1px solid var(--edge)}
+#annotationActions [data-annotate=import]{margin-left:auto}
+#annotationPanel{margin-bottom:23px}
+#annotationPanel h2,.recordDescription{overflow-wrap:anywhere}
+.recordDescription{white-space:pre-wrap}
+#annotationFormBody>label+label{margin-top:12px}
+#annotationPanel p{margin:7px 0 12px}
+#annotationPanel .row{gap:7px;flex-wrap:wrap}
+#annotationStatus{flex:none}
+#annotationDialog{
+  width:min(460px,95vw);max-height:94vh;color:var(--ink);background:var(--paper);
+  border:1px solid var(--edge);border-radius:15px;box-shadow:0 20px 72px #06282f40;
+  padding:0;overscroll-behavior:contain;line-height:1.5
+}
+#annotationDialog::backdrop{background:#0a202663}
+#annotationForm{padding:22px 24px 17px}
+#annotationTitle{font-size:20px;letter-spacing:-.4px}
+#annotationContext{margin:2px 0 17px;overflow-wrap:anywhere}
+#annotationFormBody{overflow-wrap:anywhere}
+.annotationGrid{display:grid;gap:12px 14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.annotationGrid .wide{grid-column:1/-1}
+#annotationDialog label,#annotationDialog legend{display:block;font-weight:550;font-size:12px;min-width:0}
+#annotationDialog input:not([type=radio]),#annotationDialog select,#annotationDialog textarea{
+  display:block;width:100%;padding:8px 9px;margin-top:4px;border-radius:7px;background:var(--faint);
+  border:1px solid var(--edge);color:var(--ink);min-width:0;font-size:13px;line-height:1.4;font-weight:400
+}
+#annotationDialog textarea{resize:vertical;max-height:40vh}
+#annotationFormBody .muted{margin:6px 0;font-weight:400}
+#annotationDialog summary{cursor:pointer;color:var(--green);font-size:12px}
+#annotationDialog details label{margin-top:6px}
+#annotationColors{border:0;padding:0;margin:13px 0;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#annotationColors legend{padding:0;margin:0 0 6px}
+#annotationColors label{position:relative;cursor:pointer}
+#annotationColors input{position:absolute;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+#annotationColors span{display:block;width:23px;height:23px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #273f451c}
+#annotationColors label:first-of-type span{width:auto;padding:3px 8px;font-size:11px;border-radius:5px;background:var(--hover)}
+#annotationColors input:checked+span{outline:2px solid var(--ink);outline-offset:2px}
+#annotationColors input:focus-visible+span{outline:3px solid var(--green);outline-offset:2px}
+#annotationButtons{display:flex;gap:8px;padding-top:15px;border-top:1px solid var(--edge);margin-top:18px}
+#annotationButtons #deleteAnnotation{color:var(--caution)}
+#annotationError{margin-top:12px}
+#annotationForm #gffText{font:12px/1.6 var(--mono);white-space:pre}
+#annotationDialog label .muted{margin-left:6px}
+#toast{pointer-events:none}
+@media(max-height:680px){
+  #annotationForm{max-height:92vh;display:flex;flex-direction:column;padding-bottom:12px}
+  #annotationContext{margin-bottom:10px}
+  #annotationFormBody{min-height:0;overflow:auto;padding:4px 5px;margin:0 -5px}
+  #annotationButtons{margin-top:9px;padding-top:10px}
+}
+@media(min-width:881px){
+  #annotationActions [data-annotate=new]{display:none}
+}
+@media(max-width:880px){
+  aside{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr) auto}
+  #detail{grid-row:1/4}
+  #annotationActions{grid-column:1;grid-row:3;gap:4px;padding:5px 7px}
+  #annotationActions button{padding:5px}
+}
+@media(max-width:620px){
+  #annotationForm{padding:16px}
+  #annotationButtons{gap:4px;flex-wrap:wrap}
+  #annotationButtons button{padding:6px 7px;font-size:12px}
+  #annotationActions{gap:2px;padding:4px}
+  #annotationActions button{padding:5px 4px;font-size:11.5px}
+  #annotationActions [data-annotate=new] i,footer:has(#annotationStatus:not([hidden])) .safe{display:none}
+  #annotationColors{gap:8px}
+  .annotationGrid{gap:8px}
+  #annotationDialog textarea{max-height:135px}
+  #annotationDialog{max-width:96vw}
+  #annotationDialog #annotationComment{height:64px}
+}

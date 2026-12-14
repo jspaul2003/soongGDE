@@ -6,7 +6,8 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ["ui", "history", "gel", "trace", "compare", "appearance", "analyze", "annotations"]
+SCRIPTS = ["ui", "history", "gel", "trace", "compare", "appearance", "analyze", "annotations",
+           "structure", "editing", "sequence"]
 
 
 def run(browser):

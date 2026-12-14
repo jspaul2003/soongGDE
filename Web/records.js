@@ -62,9 +62,12 @@ function libraryView(){
 }
 function filteredDocs(){
   const q=libraryQuery.trim().toLowerCase();
-  const match=x=>String(x).toLowerCase().includes(q);
+  const match=x=>String(x??'').toLowerCase().includes(q);
+  const matchesFeature=a=>match(a.name)||match(a.kind)||match(a.comment);
   return docs.filter(d=>(libraryKind==='All'||d.kind===libraryKind)&&(!q||match(d.name)||match(d.note)||
-    rowsOf(d,'members').some(v=>match(v.title)||v.features.some(a=>match(a.name)))||d.features.some(a=>match(a.name)||match(a.kind))||d.metadata.some(pair=>match(pair[1]))||
+    match(currentLabel(d))||match(AnnotationEdits.info(d)?.description??d.recordDescription)||
+    rowsOf(d,'members').some((v,i)=>match(currentLabel(d,i))||match(AnnotationEdits.info(d,i)?.description)||v.features.some(matchesFeature))||
+    d.features.some(matchesFeature)||d.metadata.some(pair=>match(pair[1]))||
     rowsOf(d,'references').some(x=>match(x.title)||match(x.authors))||rowsOf(d,'history').some(x=>match(x.title))||rowsOf(d,'lanes').some(x=>match(x.label))))
     .sort((a,b)=>librarySort==='size'?b.size-a.size:a[librarySort].localeCompare(b[librarySort]));
 }

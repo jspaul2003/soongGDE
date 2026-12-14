@@ -52,6 +52,14 @@ class TestViewer(host.Viewer):
         except GLib.Error as error:
             self.fail(str(error))
 
+    def save_file(self, name, data):
+        # Substitute only the platform save picker. Use the actual writer
+        # and reopen the copy through the normal WebKit document queue.
+        path = area / ("Export" + Path(name).suffix)
+        self.state.export(path, data)
+        if path.suffix == ".gde":
+            self.enqueue([(path, None)])
+
     def test(self):
         checks = (ROOT / "Tests/ui.js").read_text()
         script = """
@@ -69,6 +77,49 @@ class TestViewer(host.Viewer):
         $('compareRun').click();
         if(document.querySelectorAll('.alignedRow').length!==3 ||
            document.querySelector('.consensus code').textContent!=='NNN·')throw Error('comparison');
+        async function until(condition,label){
+          const end=Date.now()+4000;
+          while(Date.now()<end&&!condition())await new Promise(resolve=>setTimeout(resolve,25));
+          if(!condition())throw Error(label+' '+$('toast').textContent);
+        }
+        showTab('sequence');
+        document.querySelector('[data-annotate="new"]').click();
+        $('annotationName').value='Review <first>';
+        $('annotationName').dispatchEvent(new Event('input',{bubbles:true}));
+        $('annotationStart').value='2';
+        $('annotationEnd').value='3';
+        $('annotationComment').value='An example only';
+        document.querySelector('#annotationColors label:nth-of-type(2) input').click();
+        $('saveAnnotation').click();
+        await until(()=>!AnnotationEdits.pending(doc),'native edit save');
+        if(!document.querySelector('#surface mark')||doc.features[0].name!=='Review <first>')throw Error('annotation display');
+        showTab('file');
+        document.querySelector('[data-annotate="record"]').click();
+        $('recordName').value='West <arc>';
+        $('recordDescription').value='Record one only';
+        $('saveAnnotation').click();
+        await until(()=>!AnnotationEdits.pending(doc),'record details save');
+        showTab('analyze');
+        document.querySelector('[data-analysis="structure"]').click();
+        $('structureText').value='(..)';
+        $('structureText').dispatchEvent(new Event('input',{bubbles:true}));
+        $('structureSave').click();
+        await until(()=>!AnnotationEdits.pending(doc),'structure save');
+        if(!$('structurePlot'))throw Error('saved structure');
+        closeDoc(doc);
+        native('collectionLoad',{id:savedGroups[0].id});
+        await until(()=>doc.id===files[0].id,'reopen file after annotation edits');
+        if(currentLabel(doc)!=='West <arc>'||currentLabel(doc,1)!=='Second'||
+          annotationStructure()!=='(..)'||doc.features[0].name!=='Review <first>'||
+          doc.note!=='Temporary note'||doc.members[1].features.length)throw Error('reopened edits');
+        for(const ext of ['gff3','gde']){
+          $('export').click();
+          $('menu').querySelector('[data-save="'+ext+'"]').click();
+        }
+        await until(()=>doc.kind==='GDE','reopen annotated copy');
+        if(doc.recordTitle!=='West <arc>'||doc.recordDescription!=='Record one only'||
+          doc.note||doc.sequence!=='NNnN'||doc.features[0].comment!=='An example only'||
+          annotationStructure()!=='(..)'||!doc.features[0].segments[0].custom)throw Error('annotated copy');
         openDoc(sample);
         showTab('gel');
         if(!$('gelPlot'))throw Error('gel');
@@ -89,7 +140,10 @@ class TestViewer(host.Viewer):
             assert self.state.load_settings()["appearance"] == "dark"
             assert self.state.read(self.paths[0])["note"] == "Temporary note"
             assert self.state.documents("list")[0]["count"] == 1
-            assert not self.state.dirty
+            assert not self.state.dirty and not self.state.annotation_dirty
+            assert self.paths[0].read_text() == ">First\nNNnN\n>Second\nNNN\n"
+            assert "Review <first>" in (area / "Export.gff3").read_text()
+            assert "Temporary note" not in (area / "Export.gde").read_text()
             self.result = None
             self.quit()
         except Exception as error:

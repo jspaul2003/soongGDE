@@ -11,6 +11,7 @@ const SequenceStats=(()=>{
   function type(d){
     if(d.units==='aa'||['Protein','GenPept'].includes(d.kind))return 'protein';
     if(['bp','nt'].includes(d.units)||['DNA','RNA','FASTQ'].includes(d.kind))return 'nucleotide';
+    if(d.recordAlphabet)return d.recordAlphabet;
     if(/\.faa$/i.test(d.name))return 'protein';
     if(/\.(?:fna|frn|ffn)$/i.test(d.name))return 'nucleotide';
     return 'letters';

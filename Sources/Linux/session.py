@@ -3,8 +3,27 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
+import stat
 import subprocess
 from tempfile import NamedTemporaryFile
+
+
+ANNOTATION_LIMIT = 4 * 1024 * 1024
+DIGEST = re.compile("[0-9a-f]{64}")
+
+
+def version_one(data):
+    def invalid_number(_value):
+        raise ValueError("Invalid JSON number.")
+
+    try:
+        obj = json.loads(data, parse_constant=invalid_number)
+    except (ValueError, RecursionError) as error:
+        raise ValueError("Invalid annotation JSON.") from error
+    if not isinstance(obj, dict) or type(obj.get("version")) is not int or obj["version"] != 1:
+        raise ValueError("Invalid annotation format or version.")
+    return obj
 
 
 def atomic_write(path, data):
@@ -35,7 +54,7 @@ def settings(data):
 def export_data(message):
     ext = message.get("ext")
     content = message.get("content")
-    if ext not in ("svg", "tsv", "txt", "json", "png", "ris") or not isinstance(content, str):
+    if ext not in ("svg", "tsv", "txt", "json", "png", "ris", "gff3", "gde") or not isinstance(content, str):
         raise ValueError("Unsupported export format.")
     name = str(message.get("name") or "soongGDE").replace("/", "-").replace("\0", "")
     name = name.encode()[:220].decode(errors="ignore") + "." + ext
@@ -45,6 +64,20 @@ def export_data(message):
             raise ValueError("Invalid map image.")
     else:
         data = content.encode()
+    if ext == "gff3":
+        lines = content.splitlines()
+        if not lines or lines[0] != "##gff-version 3" or any(
+                line and not line.startswith("##sequence-region ") and
+                (line.startswith("#") or line.count("\t") != 8) for line in lines[1:]):
+            raise ValueError("Expected an annotations-only GFF3 file.")
+    if ext == "gde":
+        if len(data) > 32 * 1024 * 1024:
+            raise ValueError("Snapshots are limited to 32 MiB.")
+        obj = version_one(data)
+        key = obj.get("source")
+        if obj.get("format") != "soongGDE annotations" or not isinstance(key, str) or (
+                key != "sample" and not DIGEST.fullmatch(key)):
+            raise ValueError("Invalid soongGDE snapshot.")
     return name, data
 
 
@@ -57,6 +90,8 @@ class Session:
         self.paths = {}
         self.sources = set()
         self.dirty = set()
+        self.annotation_dirty = set()
+        self.annotation_errors = set()
 
     def documents(self, action, **fields):
         request = {"action": action, "directory": str(self.directory), **fields}
@@ -75,7 +110,29 @@ class Session:
         note = self.directory / "Notes" / (record["id"] + ".txt")
         if note.is_file() and note.stat().st_size <= 400000:
             record["note"] = note.read_text(encoding="utf-8")
+        try:
+            edits = self.annotation_path(record["id"])
+            with open(edits, "rb", opener=lambda file, flags: os.open(file, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise ValueError("Expected a regular annotation file.")
+                content = stream.read(ANNOTATION_LIMIT + 1)
+                if len(content) > ANNOTATION_LIMIT:
+                    raise ValueError("Annotation file too large.")
+                record["annotationEdits"] = content.decode("utf-8")
+        except FileNotFoundError:
+            pass
+        except (ValueError, OSError):
+            # Keep the source usable without replacing an unreadable sidecar.
+            record["annotationEditsError"] = True
         return record
+
+    def annotation_path(self, key):
+        if not isinstance(key, str) or not DIGEST.fullmatch(key):
+            raise ValueError("Invalid document identifier.")
+        directory = self.directory / "Annotations"
+        if directory.is_symlink():
+            raise ValueError("The annotation folder is a symbolic link.")
+        return directory / (key + ".json")
 
     def opened(self, path, record):
         key = record["id"]
@@ -87,13 +144,44 @@ class Session:
             raise ValueError("Close some documents before opening more files.")
         self.sources.add(path.resolve())
         self.paths.setdefault(key, str(path.absolute()))
+        if record.get("annotationEditsError"):
+            self.annotation_errors.add(key)
         self.active[key] = length
 
     def close(self, key):
+        if key in self.annotation_dirty:
+            raise ValueError("Save or discard your annotation changes before closing this document.")
         if key in self.dirty:
             raise ValueError("Save your note before closing this document.")
+        self.annotation_errors.discard(key)
         self.paths.pop(key, None)
         self.active.pop(key, None)
+
+    def annotations_changed(self, key, dirty):
+        if isinstance(key, str) and key in self.active and type(dirty) is bool:
+            if dirty:
+                self.annotation_dirty.add(key)
+            else:
+                self.annotation_dirty.discard(key)
+
+    def save_annotations(self, key, text):
+        if not isinstance(key, str) or key not in self.active:
+            raise ValueError("Open this document before saving annotations.")
+        self.annotation_dirty.add(key)
+        path = self.annotation_path(key)
+        if key in self.annotation_errors or path.is_symlink() or path.resolve() in self.sources:
+            raise ValueError("Cannot safely replace this annotation file.")
+        if not isinstance(text, str):
+            raise ValueError("Expected annotation text.")
+        content = text.encode()
+        if len(content) > ANNOTATION_LIMIT:
+            raise ValueError("Annotation edits must be UTF-8 text up to 4 MiB.")
+        data = version_one(text)
+        if set(data) != {"version", "source", "pages"} or data["source"] != key or not isinstance(data["pages"], list):
+            raise ValueError("Annotations do not match this document.")
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        atomic_write(path, content)
+        self.annotation_dirty.discard(key)
 
     def save_note(self, key, text):
         if key not in self.active or not isinstance(text, str) or len(text.encode()) > 400000:

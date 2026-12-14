@@ -1,5 +1,8 @@
 'use strict';
 const glyphs={
+  undo:'M9 4 3 10l6 6M3 10h11a6 6 0 0 1 6 6v3',
+  redo:'M15 4l6 6-6 6m6-6H10a6 6 0 0 0-6 6v3',
+  edit:'M4 15 16 3l5 5L9 20l-6 1ZM13 6l5 5',
   moon:'M20.7 13.5A9 9 0 0 1 10.5 3.3 9 9 0 1 0 20.7 13.5Z',
   sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.6 4.6l1.8 1.8m11.2 11.2 1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8',
   analyze:'M4 3v17h17M8 16v-5m5 5V5m5 11V9',
@@ -45,10 +48,14 @@ function toast(text,error=false){
   toastTimer=setTimeout(()=>$('toast').hidden=true,error?8500:3000);
 }
 function openDoc(d){
+  if($('annotationDialog').open){
+    $('annotationDialog').addEventListener('close',()=>openDoc(d),{once:true});
+    return;
+  }
   if(d.members?.length&&d.page==null)Object.assign(d,d.members[0],{page:0});
   if(d!==sample&&docs.length===1&&docs[0]===sample)docs=[];
   const already=docs.find(x=>x.id===d.id);
-  if(!already)docs.push(d);
+  if(!already){AnnotationEdits.load(d);docs.push(d)}
   activate(already||d);
 }
 function activate(d){
@@ -58,20 +65,29 @@ function activate(d){
   const s=store.get(d.id)||{};
   tab=s.tab||(d.sequence?'map':d.trace?'trace':countExtras(d)?'records':'file');selected=s.selected??null;filter=s.filter||'';linear=s.linear||false;zoom=s.zoom||1;labels=s.labels??true;focusPos=s.focusPos||0;
   typeFilter=s.typeFilter||'';
-  const types=[...new Set(d.features.map(a=>a.kind))].sort();
+  refreshTypes();
+  renderHeading(d);
+  $('documents').hidden=docs.length<2;
+  $('documents').innerHTML=docs.map((f,i)=>`<div data-doc="${i}" class="${f===doc?'current':''}"><span class="ellipsis" title="${esc(f.name)}">${esc(f.name)}</span><button class="bare" data-close="${i}" aria-label="Close document"><i>${icon('x')}</i></button></div>`).join('');
+  $('documents').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  refreshList(s.annotationPage);detail();showTab(tab);
+  if(AnnotationEdits.blocked(d))toast(AnnotationEdits.blocked(d),true);
+  else if(d.warnings.length)toast(d.warnings[0],true);
+}
+function renderHeading(d){
+  const label=d.members?.length?d.name:AnnotationEdits.info(d)?.title||d.name;
+  $('heading').innerHTML=`<span class="ellipsis" title="${esc(d.name)}">${esc(label)}</span><span class="badge">${esc(d.kind)}</span>`+pageSelector(d)+(d===sample?'<span class="badge demo">Example</span>':'');
+}
+function refreshTypes(){
+  const types=[...new Set(doc.features.map(a=>a.kind))].sort();
   if(!types.includes(typeFilter))typeFilter='';
   $('typeChoice').hidden=types.length<2;
   $('typeChoice').innerHTML='<option value="">All feature types</option>'+types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');
   $('typeChoice').value=typeFilter;
   $('filter').value=filter;
-  $('heading').innerHTML=`<span class="ellipsis" title="${esc(d.name)}">${esc(d.name)}</span><span class="badge">${esc(d.kind)}</span>`+pageSelector(d)+(d===sample?'<span class="badge demo">Example</span>':'');
-  $('documents').hidden=docs.length<2;
-  $('documents').innerHTML=docs.map((f,i)=>`<div data-doc="${i}" class="${f===doc?'current':''}"><span class="ellipsis" title="${esc(f.name)}">${esc(f.name)}</span><button class="bare" data-close="${i}" aria-label="Close document"><i>${icon('x')}</i></button></div>`).join('');
-  $('documents').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
-  refreshList(s.annotationPage);detail();showTab(tab);
-  if(d.warnings.length)toast(d.warnings[0],true);
 }
 function closeDoc(d){
+  if(AnnotationEdits.pending(d)){activate(d);toast('Save your annotation changes before closing. Use the status button to retry.',true);return}
   if(d.dirty){activate(d);showTab('file');toast('Save your note before closing this document.',true);return}
   pendingShelf.delete(d.id);
   docs=docs.filter(x=>x!==d);
@@ -93,7 +109,7 @@ function refreshList(page){
   visible=doc.features.map((_,i)=>i).filter(i=>{
     const a=doc.features[i];
     if((a.hidden&&!prefs.showHidden)||(typeFilter&&a.kind!==typeFilter))return false;
-    return !needle||(a.name+' '+a.kind+' '+coordinates(a)).toLowerCase().includes(needle)||a.fields.some(pair=>pair.join(' ').toLowerCase().includes(needle))
+    return !needle||(a.name+' '+a.kind+' '+coordinates(a)+' '+(a.comment||'')).toLowerCase().includes(needle)||a.fields.some(pair=>pair.join(' ').toLowerCase().includes(needle))
   });
   visible.sort((i,j)=>{
     const a=doc.features[i],b=doc.features[j];
@@ -141,10 +157,11 @@ function detail(){
   if(a.hidden)extra.push(['Visibility','Hidden in source']);
   $('detail').innerHTML=`<div class="row">${dot(selected)}<h2>${esc(a.name)}</h2><button class="bare" id="clear" title="Clear selection"><i>${icon('x')}</i></button></div>
     <p>${esc(a.kind)} ${arrow(a)} · ${a.segments.length?fmt(a.segments.filter(s=>s.kind!=='gap').reduce((t,s)=>t+span(s,doc.sequence.length),0))+' '+unit(doc):'Stored location only'}</p>
-    <div class="links"><button data-goto="map"><i>${icon('map')}</i>Map</button><button data-goto="sequence"><i>${icon('sequence')}</i>Sequence</button></div>${fields([...extra,...a.fields])}`;
+    <div class="links"><button data-goto="map"><i>${icon('map')}</i>Map</button><button data-goto="sequence"><i>${icon('sequence')}</i>Sequence</button><button data-annotate="edit" title="Edit annotation"><i>${icon('edit')}</i>Edit</button></div>${fields([...(a.comment?[['Note',a.comment]]:[]),...extra,...a.fields])}`;
   $('detail').scrollTop=0;
 }
 function status(){
+  AnnotationEdits.status();
   const values=[doc.kind];
   if(!doc.sequence)values.push(fmt(countExtras(doc))+' saved records');
   if(doc.sequence)values.push(doc.circular?'Circular':'Linear view',fmt(doc.sequence.length)+' '+unit(doc),fmt(doc.features.length)+' features');
@@ -152,8 +169,8 @@ function status(){
   if(selected!==null)values.push(short(doc.features[selected].name,22));
   $('status').innerHTML=values.map(v=>'<span>'+esc(v)+'</span>').join('');
 }
-function choose(i){
-  selected=i;focusPos=doc.features[i]?.segments.find(s=>s.kind!=='gap')?.start||0;
+function choose(i,trackStart){
+  selected=i;focusPos=trackStart||doc.features[i]?.segments.find(s=>s.kind!=='gap')?.start||0;
   if(i!==null&&!pageAnnotations().includes(i)){
     changeAnnotationPage(Math.floor(visible.indexOf(i)/annotationsPerPage));
   }
@@ -162,7 +179,12 @@ function choose(i){
   row?.classList.add('active');row?.scrollIntoView({block:'nearest'});
   detail();status();
   if(tab==='map')renderMap();
-  if(tab==='sequence'){jumpTo(focusPos||1);renderRows()}
+  if(tab==='sequence'){
+    if(trackStart||i===null){
+      if(trackStart)$('position').value=trackStart;
+      matchStart=-1;matchText='';renderRows();
+    }else jumpTo(focusPos||1);
+  }
   if(tab==='features'){
     $('surface').querySelector('.activeRow')?.classList.remove('activeRow');
     const line=$('surface').querySelector('[data-feature="'+i+'"]');
@@ -213,66 +235,13 @@ function setZoom(next){
 }
 function featureTable(){
   const range=visible.length>annotationsPerPage?$('annotationPage').selectedOptions[0].textContent+' of ':'';
-  $('tools').innerHTML='<h2>Features</h2><span class="badge">'+range+fmt(visible.length)+'</span><div class="grow"></div><button data-save="tsv" title="Export all matching annotations">Export table</button>';
+  $('tools').innerHTML='<h2>Features</h2><span class="badge">'+range+fmt(visible.length)+'</span><div class="grow"></div><button data-annotate="new" class="primary">Add annotation</button><button data-save="tsv" title="Export all matching annotations">Export table</button>';
   $('surface').scrollTop=0;
   $('surface').innerHTML='<table><thead><tr><th>Name</th><th>Type</th><th>Range</th><th>Direction</th></tr></thead><tbody>'+pageAnnotations().map(i=>{
     const a=doc.features[i];
     return `<tr data-feature="${i}" class="${selected===i?'activeRow':''}"><td>${dot(i)}${esc(a.name)}</td><td class="type">${esc(a.kind)}</td><td>${esc(coordinates(a))}</td><td>${arrow(a)||'—'}</td></tr>`
   }).join('')+'</tbody></table>'+(!visible.length?'<div class="blank">No matching features.</div>':'');
   $('surface').querySelector('.activeRow')?.scrollIntoView({block:'center'});
-}
-let perLine=50, intervals=[], request=0, matchStart=-1, matchText='';
-function nextMatch(){
-  const word=$('findText').value.trim().toUpperCase();
-  if(!word){$('findText').focus();return}
-  const text=doc.sequence.toUpperCase();
-  let start=text.indexOf(word,word===matchText?matchStart+1:0);
-  if(start<0&&word===matchText)start=text.indexOf(word);
-  if(start<0){matchStart=-1; matchText='';renderRows();toast('Text not found in the stored sequence.');return}
-  matchStart=start;matchText=word;jumpTo(start+1,true);
-}
-function sequenceView(){
-  matchStart=-1;matchText='';
-  const box=$('surface'),n=doc.sequence.length;
-  $('tools').innerHTML=`<h2 class="hideCompact">Sequence</h2><div class="grow"></div><input id="findText" type="search" maxlength="500" placeholder="Find text" aria-label="Find text in stored sequence"><button id="findNext" title="Find next">Next</button><label for="position">Position</label><input id="position" value="${focusPos||1}" inputmode="numeric"><button id="go" class="primary">Go</button>`;
-  const groupWidth=(prefs.letters*.61+.55)*(prefs.group+1);
-  perLine=Math.min(120,Math.max(prefs.group,Math.floor((box.clientWidth-110)/groupWidth)*prefs.group));
-  intervals=visible.flatMap(i=>doc.features[i].segments.filter(s=>s.kind!=='gap').flatMap(s=>bounds(s,n).map(([l,r])=>[l,r,i]))).sort((a,b)=>a[0]-b[0]);
-  box.innerHTML='<div id="sequenceRows" style="height:'+Math.ceil(n/perLine)*37+'px"></div>';
-  box.onscroll=()=>{cancelAnimationFrame(request);request=requestAnimationFrame(renderRows)};
-  if(focusPos)jumpTo(focusPos);
-  renderRows();
-}
-function jumpTo(p,keepMatch=false){
-  if(!keepMatch){matchStart=-1;matchText=''}
-  if(!Number.isInteger(p)||p<1||p>doc.sequence.length){toast('Enter a position from 1 to '+fmt(doc.sequence.length)+'.',true);return}
-  focusPos=p;$('position').value=p;
-  const box=$('surface');box.scrollTop=Math.max(0,Math.floor((p-1)/perLine)*37-box.clientHeight/2+19);
-  renderRows();
-}
-function renderRows(){
-  if(tab!=='sequence')return;
-  const box=$('surface'),n=doc.sequence.length,from=Math.max(0,Math.floor(box.scrollTop/37)-4),to=Math.min(Math.ceil(n/perLine),from+Math.ceil(box.clientHeight/37)+10);
-  const active=intervals.filter(([l,r])=>l<to*perLine&&r>from*perLine);
-  let html='';
-  for(let row=from;row<to;row++){
-    const begin=row*perLine,end=Math.min(n,begin+perLine);
-    let letters='',previous='',endTag='';
-    for(let j=begin;j<end;j++){
-      const pos=j+1,match=active.find(([l,r])=>l<=j&&j<r),chosen=included(doc.features[selected],pos);
-      const found=matchStart>=0&&j>=matchStart&&j<matchStart+matchText.length;
-      const id=chosen?selected:match?.[2],style=(id??'-')+'_'+(pos===focusPos)+'_'+found;
-      if(style!==previous||j%prefs.group===0){
-        letters+=endTag+(j>begin&&j%prefs.group===0?' ':'');
-        const tag=chosen?'mark':'span';
-        letters+=`<${tag} class="${found?'match ':''}${pos===focusPos?'spot ':''}${id!=null?'under':''}"${id!=null?' data-feature="'+id+'" style="--c:'+tint(id)+'" title="'+esc(short(doc.features[id].name,120))+'"':''}>`;
-        endTag='</'+tag+'>';previous=style;
-      }
-      letters+=doc.sequence[j];
-    }
-    html+=`<div class="seqRow" style="top:${row*37}px"><span class="seqPos">${fmt(begin+1)}</span><span class="letters">${letters+endTag}</span></div>`;
-  }
-  $('sequenceRows').innerHTML=html;
 }
 function fileFields(){
   return [['File',doc.name],['Content',doc.kind],...(doc===sample?[]:[['Bytes',fmt(doc.size)],['SHA-256',doc.id]]),
@@ -281,6 +250,7 @@ function fileFields(){
 function fileView(){
   $('tools').innerHTML='<h2>File details</h2><div class="grow"></div><button data-save="json">Export structure</button>';
   $('surface').innerHTML=doc.warnings.map(w=>'<div class="warning">'+esc(w)+'</div>').join('')+
+    (doc.sequence?AnnotationEdits.filePanel():'')+
     (doc.rows?.length?'<h2>Saved alignment rows</h2><p class="muted">Displayed as stored. Scroll horizontally to read each row.</p><div class="stored">'+doc.rows.map(r=>`<div><b title="${esc(r.title)}">#${r.group} · ${esc(short(r.title,20))} ${r.same===false?'△':''}</b><code>${esc(r.letters)}</code></div>`).join('')+'</div>':'')+
     (doc!==sample?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this device">${esc(doc.note)}</textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:'')+
     '<h2>Document metadata</h2>'+fileDetails()+
@@ -288,24 +258,40 @@ function fileView(){
     doc.packets.map(p=>`<tr><td>${fmt(p.offset)}</td><td>${p.code}</td><td>${esc(p.label)}</td><td>${fmt(p.size)}</td></tr>`).join('')+'</tbody></table>':'');
 }
 function exportText(ext){
+  if(ext==='gde'||ext==='gff3')return AnnotationEdits.exportText(ext);
   if(ext==='svg')return '<?xml version="1.0" encoding="UTF-8"?>\n'+drawMap(doc,visible,selected,labels,linear);
   if(ext==='tsv'){
     const clean=s=>String(s).replace(/[\r\n\t]/g,' ').replace(/^(\s*[+=@-])/,"'$1");
-    return [['Feature','Type','Direction','Segment','Start','End','Segment kind','Source color','Segment name'],...visible.flatMap(i=>{
-      const a=doc.features[i];return (a.segments.length?a.segments:[{}]).map((s,k)=>[a.name,a.kind,arrow(a),k+1,s.start??'',s.end??'',s.kind??'',s.color??'',s.label??''])
-    })].map(row=>row.map(clean).join('\t')).join('\n')+'\n';
+    const lines=[['Feature','Type','Direction','Segment','Start','End','Segment kind','Color','Segment name','Annotation note'].join('\t')];
+    // A single long note can repeat for every segment of a feature.
+    let total=lines[0].length+1;
+    for(const i of visible){
+      const a=doc.features[i],prefix=[a.name,a.kind,arrow(a)].map(clean).join('\t'),note=clean(a.comment||'');
+      for(const [k,s] of (a.segments.length?a.segments:[{}]).entries()){
+        const row=[prefix,k+1,s.start??'',s.end??'',clean(s.kind??''),clean(s.color??''),clean(s.label??''),note].join('\t');
+        total+=row.length+1;
+        if(total>32*1024*1024)throw Error('The table is too large. Filter the annotations before exporting.');
+        lines.push(row);
+      }
+    }
+    return lines.join('\n')+'\n';
   }
   if(ext==='txt')return ['soongGDE document report','',...fileFields().map(([k,v])=>k+'\t'+v),'',...doc.warnings,'','Personal note',doc.note,'','Features',...doc.features.map(a=>[a.name,a.kind,coordinates(a),arrow(a)].join('\t'))].join('\n');
   if(ext==='json')return JSON.stringify({name:doc.name,sha256:doc===sample?null:doc.id,bytes:doc.size,kind:doc.kind,recordIndex:doc.members?.length?(doc.page||0)+1:null,records:pageList(doc),headerWords:doc.versions,flags:doc.flags,sequenceLength:doc.sequence.length,featureCount:doc.features.length,packets:doc.packets,warnings:doc.warnings},null,2);
 }
 function menu(){
   const m=$('menu');
-  m.innerHTML=[...(doc.sequence?[['svg','Vector map'],['png','Map image'],['tsv','Visible annotations']]:[]),['txt','Report with note'],['json','File structure']].map(([ext,text])=>`<button data-save="${ext}">${text} <small>${ext.toUpperCase()}</small></button>`).join('');
+  m.innerHTML=[...(doc.sequence?[['gde','Annotated copy'],['gff3','Annotation tracks'],['svg','Vector map'],['png','Map image'],['tsv','Visible annotations']]:[]),['txt','Report with note'],['json','File structure']].map(([ext,text])=>`<button data-save="${ext}">${text} <small>${ext.toUpperCase()}</small></button>`).join('');
   m.hidden=!m.hidden;
 }
 function receive(action,data){
+  if($('annotationDialog').open){
+    if(action==='saveNote')$('saveAnnotation').click();
+    if(['saveNote','moveTab','tab','display','print','export','close','find'].includes(action))return;
+  }
   switch(action){
-    case 'saveNote':savePersonalNote();break;
+    case 'annotationsSaved':case 'annotationsError':AnnotationEdits.result(data,action==='annotationsSaved');break;
+    case 'saveNote':if(AnnotationEdits.pending(doc))AnnotationEdits.retry();else savePersonalNote();break;
     case 'moveTab':if(docs.length>1)activate(docs[(docs.indexOf(doc)+data+docs.length)%docs.length]);break;
     case 'display':optionsPanel();break;
     case 'settings':applyOptions(data);break;
@@ -354,7 +340,7 @@ document.addEventListener('input',e=>{
   $('saved').textContent='Unsaved changes';
 });
 document.addEventListener('keydown',e=>{
-  if($('options').open)return;
+  if($('options').open||$('annotationDialog').open||e.defaultPrevented)return;
   if(e.key==='Escape'){
     if(!$('menu').hidden)$('menu').hidden=true;
     else if(e.target.id!=='filter'&&e.target.id!=='note')choose(null)
@@ -367,16 +353,26 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('button,[data-feature],[data-doc]');
   if(el?.id!=='export')$('menu').hidden=true;
   if(!el||handleRecordsClick(el))return;
+  if(el.dataset.annotate){annotationAction(el.dataset.annotate);return}
   const {feature,tab:key,goto,save,close,doc:idx}=el.dataset;
   if(feature!=null){
-    if(tab==='sequence'&&!window.getSelection().isCollapsed)return;
-    choose(+feature);return;
+    if(tab==='sequence'&&!window.getSelection().isCollapsed){
+      if(el.closest('.letters'))return;
+      window.getSelection().removeAllRanges();
+    }
+    choose(+feature,el.matches('.seqTrack,[data-track-choice]')?+el.dataset.start:null);return;
   }
   if(key||goto){showTab(key||goto);return}
   if(el.id==='exportCitations'){native('save',{name:baseName(doc)+' references',ext:'ris',content:referenceExport(doc)});return}
   if(el.dataset.page!=null){adjustPage(doc,+el.dataset.page);showTab('sequence');return}
   if(save==='png'){graphic('save');return}
-  if(save){native('save',{ext:save,content:exportText(save),name:pageFile(doc)+' '+({txt:'report',svg:'map',tsv:'features',json:'structure'}[save])});return}
+  if(save){
+    try{
+      const suffix={txt:'report',svg:'map',tsv:'features',json:'structure',gde:'annotated',gff3:'annotations'}[save];
+      native('save',{ext:save,content:exportText(save),name:pageFile(doc)+' '+suffix});
+    }catch(error){toast(error.message,true)}
+    return;
+  }
   if(close!=null){closeDoc(docs[+close]);return}
   if(idx!=null){activate(docs[+idx]);return}
   switch(el.id){
@@ -398,6 +394,6 @@ document.addEventListener('click',e=>{
 let resizeTimer;
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{
   document.querySelector('nav .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
-  if(tab==='sequence'){focusPos=Math.min(doc.sequence.length,Math.floor($('surface').scrollTop/37)*perLine+1);sequenceView()}
+  if(tab==='sequence')resizeSequence()
 },100)});
 openDoc(sample);native('ready');

@@ -14,6 +14,65 @@ struct TextMember: Codable {
 
 enum TextDocuments {
     static let maxMembers=1000
+    // Decode only the selected record. Never trust a saved document's paths,
+    // checksum, local note, flags or other native state.
+    private struct Snapshot: Decodable {
+        let format, source, title, units, sequence, structure: String
+        let description, alphabet: String?
+        let version: Int
+        let circular: Bool
+        let features: [Annotation]
+    }
+    static func snapshot(_ data: Data, name: String, id: String) throws -> Record {
+        guard data.count<=32*1024*1024,
+              let item=try? JSONDecoder().decode(Snapshot.self,from:data),
+              item.format=="soongGDE annotations", item.version==1,
+              item.source=="sample" || (item.source.utf8.count==64 && item.source.utf8.allSatisfy({
+                (48...57).contains($0) || (97...102).contains($0)
+              })), ["bp","nt","aa","letters"].contains(item.units),
+              !item.sequence.isEmpty, item.sequence.utf8.count<=Reader.maxLetters,
+              item.sequence.utf8.allSatisfy(Reader.validLetter), item.features.count<=40000 else {
+            throw ReadIssue("Expected a soongGDE annotated copy (version 1) up to 32 MiB.")
+        }
+        let length=item.sequence.utf8.count
+        var components=0
+        for a in item.features {
+            components+=a.fields.count+a.segments.count
+            guard components<=300000, a.fields.allSatisfy({$0.count==2}),
+                  a.segments.allSatisfy({(1...length).contains($0.start) && (1...length).contains($0.end)
+                      && ($0.start <= $0.end || item.circular)}) else {
+                throw ReadIssue("Invalid or oversized annotation in the annotated copy.")
+            }
+        }
+        var record=Record(id:id,name:name,kind:"GDE",size:data.count,versions:[])
+        record.recordTitle=item.title
+        record.recordDescription=item.description
+        if let alphabet=item.alphabet,["protein","nucleotide","letters"].contains(alphabet) {
+            record.recordAlphabet=alphabet
+        }
+        record.units=item.units
+        record.circular=item.circular
+        record.sequence=item.sequence
+        record.features=item.features
+        record.metadata=[["Record",item.title],["Original document",item.source]]
+        if !item.structure.isEmpty {
+            let invalid=ReadIssue("Invalid stored structure in the annotated copy.")
+            guard length<=250000, item.structure.utf8.count==length else {throw invalid}
+            var depth=0
+            for symbol in item.structure.utf8 {
+                switch symbol {
+                case 40: depth+=1
+                case 41: depth-=1
+                case 46: break
+                default: throw invalid
+                }
+                guard depth>=0 else {throw invalid}
+            }
+            guard depth==0 else {throw invalid}
+            record.structure=item.structure
+        }
+        return record
+    }
     private static func clean(_ value: String) -> String {value.trimmingCharacters(in:.whitespacesAndNewlines)}
     private static func words(_ value: String) -> [String] {value.split(whereSeparator:{$0.isWhitespace}).map(String.init)}
     private static func letters(_ value: String, numbered: Bool=false) throws -> String {

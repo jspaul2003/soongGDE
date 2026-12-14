@@ -5,6 +5,7 @@ APP=${1:-build/soongGDE.app}
 if [[ -d /Library/Developer/CommandLineTools ]]; then export DEVELOPER_DIR=/Library/Developer/CommandLineTools; fi
 for f in Web/*.js; do node --check "$f"; done
 node Tests/alignment.js
+node Tests/lab.js
 python3 Tests/statistics.py
 python3 Tests/trace.py
 if [[ "$(uname -s)" == Linux ]]; then

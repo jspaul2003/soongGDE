@@ -37,6 +37,11 @@ struct ArchivedNode: Codable {
 struct LaneEntry: Codable {
     let number, role, source, label: String
 }
+struct Primer: Codable {
+    let name, sequence, link: String
+    var segments: [Segment] = []
+    var fields: [[String]] = []
+}
 struct StoredTrace: Codable {
     // Keep the packed sample block for the WebKit bridge. The trace view
     // expands it only when displayed. No comments or private bytes are used.
@@ -54,6 +59,7 @@ struct Record: Codable {
     var lanes: [LaneEntry] = []
     var references: [[String:String]] = []
     var sections: [[String]] = []
+    var primers: [Primer] = []
     var trace: StoredTrace?
     var rows: [StoredRow] = []
     let id, name, kind: String
@@ -90,6 +96,7 @@ private final class XMLReader: NSObject, XMLParserDelegate {
     var features: [Annotation] = []
     var metadata: [[String]] = []
     var references: [[String:String]] = []
+    var primers: [Primer] = []
     var history: [ArchivedNode] = []
     var lanes: [LaneEntry] = []
     var titles: [String:String] = [:]
@@ -149,6 +156,34 @@ private final class XMLReader: NSObject, XMLParserDelegate {
                 guard lanes.count<2000 else {return stop(parser,"Too many saved lanes.")}
                 let role=tag=="LadderLane" ? "Reference" : tag=="TemplateLane" ? "Document" : "Other"
                 lanes.append(LaneEntry(number:a["number"] ?? "?",role:role,source:a["segId"] ?? "",label:""))
+            }
+            return
+        }
+        if root == "Primers" {
+            if tag == "Primer", parent == root {
+                guard primers.count < 10000 else { return stop(parser,"Too many saved primers.") }
+                primers.append(Primer(name: a["name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled primer",
+                                      sequence: String((a["sequence"] ?? "").uppercased().filter { "ACGTURYKMBVHDSWN".contains($0) }.prefix(1000)),
+                                      link: a["link"] ?? ""))
+            } else if tag == "Segment", parent == "Primer", !primers.isEmpty {
+                let parts=(a["range"] ?? "").split(separator: ",")
+                guard parts.allSatisfy({ piece in
+                    let bounds=piece.split(separator: "-", omittingEmptySubsequences: false)
+                    return bounds.count==2 && bounds.compactMap({Int($0)}).count==2 &&
+                        bounds.compactMap({Int($0)}).allSatisfy({$0>0 && $0<=length})
+                }) else { return stop(parser,"A primer binding site falls outside the sequence.") }
+                for piece in parts {
+                    let bounds=piece.split(separator: "-", omittingEmptySubsequences: false).compactMap { Int($0) }
+                    let x=bounds[0],y=bounds[1]
+                    guard x<=y||circular else { return stop(parser,"A primer binding segment is out of order on a linear sequence.") }
+                    primers[primers.count-1].segments.append(Segment(start:x,end:y,kind:a["type"] ?? "primer_bind",color:a["color"] ?? "",label:a["name"] ?? ""))
+                }
+            } else if tag == "Q", parent == "Primer", !primers.isEmpty {
+                qualifier = a["name"] ?? "Field"
+            } else if tag == "V", parent == "Q", !primers.isEmpty {
+                if let v=a["text"] ?? a["int"] ?? a["predef"] {
+                    primers[primers.count-1].fields.append([qualifier,v])
+                }
             }
             return
         }
@@ -256,7 +291,7 @@ enum Reader {
                 r.flags = Int(b[start])
                 r.circular = type == 1 && b[start] & 1 != 0
                 r.sequence = String(decoding: letters, as: UTF8.self)
-            } else if ([6,7,10].contains(k) && seqCode != nil) || (k==33 && type==8) {
+            } else if ([5,6,7,10].contains(k) && seqCode != nil) || (k==33 && type==8) {
                 guard xml[k] == nil else { throw ReadIssue("Duplicate metadata or feature packet.") }
                 xml[k] = range
             }
@@ -290,12 +325,14 @@ enum Reader {
                 r.history=parser.history
             } catch { r.warnings.append("History omitted. "+error.localizedDescription) }
         }
-        for k in [6, 10] {
+        for k in [5, 6, 10] {
             guard let range = xml[k] else { continue }
-            let parser = XMLReader(k == 6 ? "Notes" : "Features", r.sequence.utf8.count, r.circular)
+            let parser = XMLReader(k == 6 ? "Notes" : k == 5 ? "Primers" : "Features", r.sequence.utf8.count, r.circular)
             do {
                 try parser.parse(bytes.subdata(in: range))
-                if k == 6 { r.metadata = parser.metadata; r.references = parser.references } else { r.features = parser.features }
+                if k == 5 { r.primers = parser.primers }
+                else if k == 6 { r.metadata = parser.metadata; r.references = parser.references }
+                else { r.features = parser.features }
             } catch {
                 r.warnings.append("\(parser.root) omitted. \(error.localizedDescription)")
             }

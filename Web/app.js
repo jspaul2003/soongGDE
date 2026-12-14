@@ -9,6 +9,7 @@ const glyphs={
   options:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h3m4 0h11M7 4h4v4H7ZM14 10h4v4h-4ZM6 16h4v4H6Z',
   records:'M4 4v5h5M4 9a9 9 0 1 1 0 6M12 7v5l3 2',
   library:'M3 4h4v16H3ZM10 4h4v16h-4ZM16 5l3-1 3 15-3 1Z',
+  lab:'M9 3h6v5l5 10a3 3 0 0 1-3 4H7a3 3 0 0 1-3-4l5-10V3ZM8 3h8M7 14h10',
   open:'M3 18V5h7l2 3h8v2M3 19l2.5-8H22l-2.5 8Z',
   export:'M5 11v9h14v-9M12 15V3M7 8l5-5 5 5',
   down:'M5 9l7 7 7-7',map:'M12 2a10 10 0 1 0 10 10M12 2v5m5 5h5M7 12a5 5 0 1 0 5-5M16 3a10 10 0 0 1 5 5',
@@ -64,7 +65,7 @@ function activate(d){
   $('typeChoice').innerHTML='<option value="">All feature types</option>'+types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');
   $('typeChoice').value=typeFilter;
   $('filter').value=filter;
-  $('heading').innerHTML=`<span class="ellipsis" title="${esc(d.name)}">${esc(d.name)}</span><span class="badge">${esc(d.kind)}</span>`+pageSelector(d)+(d===sample?'<span class="badge demo">Example</span>':'');
+  $('heading').innerHTML=`<span class="ellipsis" title="${esc(d.name)}">${esc(d.name)}</span><span class="badge">${esc(d.kind)}</span>`+pageSelector(d)+(d.virtual?'<span class="badge">Lab</span>':'')+(d===sample?'<span class="badge demo">Example</span>':'');
   $('documents').hidden=docs.length<2;
   $('documents').innerHTML=docs.map((f,i)=>`<div data-doc="${i}" class="${f===doc?'current':''}"><span class="ellipsis" title="${esc(f.name)}">${esc(f.name)}</span><button class="bare" data-close="${i}" aria-label="Close document"><i>${icon('x')}</i></button></div>`).join('');
   $('documents').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -75,7 +76,7 @@ function closeDoc(d){
   if(d.dirty){activate(d);showTab('file');toast('Save your note before closing this document.',true);return}
   pendingShelf.delete(d.id);
   docs=docs.filter(x=>x!==d);
-  if(d!==sample)native('close',{id:d.id});
+  if(d!==sample&&!d.virtual)native('close',{id:d.id});
   if(!docs.length)docs=[sample];
   activate(d===doc?docs[docs.length-1]:doc);
   if(d!==sample)store.delete(d.id);
@@ -148,7 +149,8 @@ function status(){
   const values=[doc.kind];
   if(!doc.sequence)values.push(fmt(countExtras(doc))+' saved records');
   if(doc.sequence)values.push(doc.circular?'Circular':'Linear view',fmt(doc.sequence.length)+' '+unit(doc),fmt(doc.features.length)+' features');
-  if(doc!==sample)values.push(fmt(doc.size)+' bytes');
+  if(doc.virtual)values.push('Lab product');
+  else if(doc!==sample)values.push(fmt(doc.size)+' bytes');
   if(selected!==null)values.push(short(doc.features[selected].name,22));
   $('status').innerHTML=values.map(v=>'<span>'+esc(v)+'</span>').join('');
 }
@@ -173,7 +175,7 @@ function showTab(key){
   if(!Array.from(document.querySelectorAll('[data-tab]')).some(b=>b.dataset.tab===key))return;
   const needsSequence=k=>['map','sequence','features','analyze'].includes(k);
   if(!doc.sequence&&needsSequence(key))return;
-  document.querySelector('main').classList.toggle('full',['records','library','trace','gel','compare','analyze'].includes(key)||!doc.sequence);
+  document.querySelector('main').classList.toggle('full',['records','library','trace','gel','compare','analyze','lab'].includes(key)||!doc.sequence);
   tab=key;
   for(const b of document.querySelectorAll('[data-tab]')){
     b.classList.toggle('active',b.dataset.tab===key);
@@ -197,6 +199,7 @@ function showTab(key){
   else if(tab==='compare'){compareView()}
   else if(tab==='gel'){gelView()}
   else if(tab==='trace'){traceView()}
+  else if(tab==='lab'){labView()}
   else if(tab==='library'){libraryView()}
 }
 function renderMap(){
@@ -282,7 +285,7 @@ function fileView(){
   $('tools').innerHTML='<h2>File details</h2><div class="grow"></div><button data-save="json">Export structure</button>';
   $('surface').innerHTML=doc.warnings.map(w=>'<div class="warning">'+esc(w)+'</div>').join('')+
     (doc.rows?.length?'<h2>Saved alignment rows</h2><p class="muted">Displayed as stored. Scroll horizontally to read each row.</p><div class="stored">'+doc.rows.map(r=>`<div><b title="${esc(r.title)}">#${r.group} · ${esc(short(r.title,20))} ${r.same===false?'△':''}</b><code>${esc(r.letters)}</code></div>`).join('')+'</div>':'')+
-    (doc!==sample?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this device">${esc(doc.note)}</textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:'')+
+    (doc!==sample&&!doc.virtual?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this device">${esc(doc.note)}</textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:'<p class="muted">Virtual Lab products keep no personal note.</p>')+
     '<h2>Document metadata</h2>'+fileDetails()+
     (doc.packets.length?`<h2>Packet directory</h2><p class="muted">Offsets start at zero. Sizes exclude the five-byte packet header.</p><br><table><thead><tr><th>Offset</th><th>Type</th><th>Contents</th><th>Bytes</th></tr></thead><tbody>`+
     doc.packets.map(p=>`<tr><td>${fmt(p.offset)}</td><td>${p.code}</td><td>${esc(p.label)}</td><td>${fmt(p.size)}</td></tr>`).join('')+'</tbody></table>':'');

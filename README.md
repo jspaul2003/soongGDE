@@ -56,7 +56,8 @@ Use the moon or sun in the toolbar to switch between dark and light mode. To res
 | Compare | ⌘8 | Align two or more open records to one reference, or inspect an existing alignment. Jump between changes and inspect a column consensus. |
 | Gel | ⌘9 | Plot supplied band sizes side by side and export an SVG with a lane key. |
 | Trace | ⌘0 | Inspect stored channels and labels, zoom and step between recorded calls. |
-| Records | ⌘5 | Follow a saved branch of document history, search titles and step through the stored path. |
+| Records | ⌘5 | Follow saved history, primers, references, lanes and alignment rows; search titles and step through the stored path. |
+| Lab | — | Run local molecular simulations and keep virtual products in this session. |
 
 **Analyze** counts overlapping annotation segments once and skips gap segments. Select a feature type to inspect its annotations. If a file leaves its alphabet unspecified, choose **Nucleotide** or **Protein** yourself. GC excludes unresolved symbols and gaps. Translation uses the [NCBI standard code, table 1](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi#SG1) in file order from position 1, 2 or 3. Gaps retain their positions. An unresolved triplet shows as `X`, a stop as `*`. Translation ends at the last complete triplet, including on circular maps. Select a triplet to open its source position. Codon shares use resolved triplets only. **Export counts** saves a JSON summary.
 
@@ -68,7 +69,16 @@ Choose **Use existing columns** for equal-width records with gaps already in pla
 
 **Trace** reads [SCF 3.00](https://staden.sourceforge.net/manual/formats_unix_4.html) and [ABIF v1](https://archive.gfjc.fiu.edu/workshops/resources/articles/ABIF_File_Format.pdf) files, including `.ab1` and `.abi`. The plot uses stored signals and any compatible saved call positions. Raw ABIF signals appear without call labels. The display limit is 131,072 samples per channel and 16,384 calls. Check File for warnings when data is missing, unsupported or too large. ZTR support is limited to the section directory.
 
-**Records** uses saved parent links for the history tree. Choose a branch, then use **Play path** or the step controls. The viewer follows existing labels and links. It does not run reactions, generate products, design sequences or recover missing intermediates.
+**Records** uses saved parent links for the history tree. Choose a branch, then use **Play path** or the step controls. The viewer follows existing labels, primers and links. It does not run reactions, generate products, design sequences or recover missing intermediates.
+
+## Simulate in Lab
+
+**Lab** adds an in-memory workbench for open nucleotide records. Choose records and an operation, run it, then add the result as a virtual product. Products are not written back to the source file and are not included in collections.
+
+- **Cloning:** restriction digestion and cloning, Gibson/In-Fusion/HiFi-style overlap assembly, Golden Gate overhang validation, Gateway BP/LR, ligation with overhang compatibility, circularization, and TA/GC/TOPO insertion. Overlap methods use exact suffix/prefix matches.
+- **PCR and enzymes:** standard PCR with 5′ tails and mismatch tolerance, overlap extension PCR, file-primer lookup, primer-binding prediction, automated primer suggestions, selected-template amplification specificity, restriction-site and overhang reports, methylation-conflict marking, and restriction-site editing.
+- **Design and sequence computation:** CRISPR NGG guide scoring with selected-record off-target counts, ORF detection, motif annotation, approximate RNA folding, reverse translation, host-preference codon optimization, synthetic construct assembly, and insertion/deletion modeling.
+- **Alignment, gels and history:** reference-based pairwise or multiple alignment, greedy overlap assembly, predicted-band SVG with ladder and sample lanes, product lineage, snapshots for reconstruction, and operation replay. Complex biological ends are modeled at the level described in the result notes; verify designs before ordering reagents.
 
 ## Display options and exports
 
@@ -91,7 +101,7 @@ Choose **Use existing columns** for equal-width records with gaps already in pla
 ## What the reader covers
 
 - SnapGene DNA, RNA and protein documents with the observed header and sequence packets. Sequence letters, case, feature names, ranges, segment colors, named qualifier values and plain metadata are read directly. The default palette is independent. Open a feature to see source color codes. The default DNA map uses the stored topology bit. The RNA, protein and FASTA views use linear layout.
-- Annotation coordinates are inclusive. Segments crossing the origin are shown on circular maps. Gap segments are listed separately. By default all parsed features are listed, including records marked hidden in the source. Separate primer packets and history operations are outside the annotation list. Unsupported XML is omitted with a warning.
+- Annotation and primer coordinates are inclusive. Segments crossing the origin are shown on circular maps. Gap segments are listed separately. By default all parsed features are listed, including records marked hidden in the source. Primer packets and history operations are outside the annotation list. Unsupported XML is omitted with a warning.
 - The viewer shows saved alignment rows in the tested .dnaln and .praln files. It lists embedded blocks and stored lane identifiers for .gel files. The history browser handles up to 10,000 saved labels per document.
 - The text reader opens FASTA, FASTQ, GenBank, GenPept and EMBL archives, including multiple records. Plain Clustal and Stockholm alignment rows are supported for viewing. FASTQ quality characters are checked for length and syntax only. No quality scores are calculated or decoded. GenBank and EMBL feature tables support positions, inclusive ranges, joins and an outer complement. Unsupported locations are retained as text with a warning. Partial records, unsupported continuations and inconsistent sequence lengths can fail to open. Native .clxn files, proprietary editing and save-back are outside this build.
 - Text input is limited to 32 MiB of UTF-8 and 1,000 sequence records, or 2,000 aligned rows. SnapGene files are limited to 64 MiB. The reader supports 8,388,608 letters per document, 20,000 annotations and 16 MiB per supported XML packet. Open up to 30 files per picker batch, or a saved group of up to 50 files. The app holds 50 files at once, with a combined limit of 24 million sequence letters, alignment characters and packed trace bytes. Large maps prioritize the selected feature and up to 800 visible items. Circular diagrams draw up to 12 tracks and linear diagrams up to 20. Dense labels are shortened or omitted. Use the feature table for the full parsed list.
@@ -127,6 +137,7 @@ The generated `Report/` directory stays local. Open `Report/SnapGene analysis.ht
 - `Sources/App.swift` implements the macOS host, Finder integration and its WebKit bridge.
 - `Sources/Linux/` contains the GTK host, local session storage, Swift reader command and C bindings for SHA-256 and XZ decoding.
 - `Web/` contains the shared views, statistics, alignment calculations, SVG and sequence renderers.
+- `Web/lab.js` contains the offline simulation engine and Lab view.
 - `Sources/Icon.swift` builds the original app icon.
 - `Analysis/` contains the static analyzer and report template.
 - `Tests/` contains the independent comparisons, malformed-input tests and WebKit checks.

@@ -2,12 +2,12 @@
 let savedGroups=[],libraryQuery='',libraryKind='All',librarySort='name',recordQuery='';
 const pendingShelf=new Set();
 const rowsOf=(d,k)=>d[k]||[];
-const extraKeys=['history','references','lanes','rows','sections'];
+const extraKeys=['history','references','lanes','rows','sections','primers'];
 const countExtras=d=>extraKeys.reduce((n,k)=>n+rowsOf(d,k).length,0);
 function archiveData(d){
   return {name:d.name,sha256:d===sample?null:d.id,members:pageList(d),history:rowsOf(d,'history'),references:rowsOf(d,'references'),
     lanes:rowsOf(d,'lanes'),alignmentRows:rowsOf(d,'rows').map(r=>({group:r.group,key:r.key,title:r.title,storedWidth:r.letters.length})),
-    sections:rowsOf(d,'sections'),warnings:d.warnings};
+    sections:rowsOf(d,'sections'),primers:rowsOf(d,'primers').map(r=>({name:r.name,sequence:r.sequence,link:r.link,bindings:r.segments.map(s=>[s.start,s.end])})),warnings:d.warnings};
 }
 function plainTable(names,rows){
   return '<div class="reportBox"><table><thead><tr>'+names.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+
@@ -45,10 +45,16 @@ function renderRecords(){
       const ids=[r.doi?'DOI '+r.doi:'',r.pubMedID?'PMID '+r.pubMedID:''].filter(Boolean).join('   ');
       return `<article><h3>${esc(r.title||'Untitled reference')}</h3><p>${esc(r.authors||'')}</p><p class="muted">${esc(pub)}</p><small>${esc(ids)}</small></article>`
     }).join('')+'</div>';
+  const primers=rowsOf(d,'primers').filter(p=>match([p.name,p.sequence,p.link,
+    p.segments.map(s=>s.start+'-'+s.end).join(' '),p.fields.map(f=>f.join(': ')).join('; ')].join(' ')));
+  if(primers.length)body+=recordHeading('Primer directory',primers.length,'Primers saved in the SnapGene primer packet. Binding ranges are one-based inclusive.')+
+    plainTable(['Primer','Sequence','Binding','Link','Saved fields'],primers.map(p=>[
+      p.name,p.sequence,p.segments.map(s=>s.start+'–'+s.end+(s.kind!=='primer_bind'?' · '+s.kind:'')).join('; ')||'—',
+      p.link||'—',p.fields.map(f=>f.join(': ')).join('; ')||'—']));
   if(!body&&recordQuery)body='<div class="blank">No matching records.</div>';
   if(!body){
     const dates=d.metadata.filter(([k])=>['Created','CreatedBy','LastModified','AccessionNumber','UUID'].includes(k));
-    body='<h2>Document record</h2><p class="muted">This file has no supported saved history, references, lanes, alignment rows or trace sections.</p>'+fields([['Name',d.name],['Type',d.kind],...dates])+'<button data-goto="file">View full file details</button>';
+    body='<h2>Document record</h2><p class="muted">This file has no supported saved history, references, primers, lanes, alignment rows or trace sections.</p>'+fields([['Name',d.name],['Type',d.kind],...dates])+'<button data-goto="file">View full file details</button>';
   }
   $('surface').innerHTML=d.warnings.map(w=>'<div class="warning">'+esc(w)+'</div>').join('')+body;
   lineage?.mount();
@@ -63,9 +69,10 @@ function libraryView(){
 function filteredDocs(){
   const q=libraryQuery.trim().toLowerCase();
   const match=x=>String(x).toLowerCase().includes(q);
-  return docs.filter(d=>(libraryKind==='All'||d.kind===libraryKind)&&(!q||match(d.name)||match(d.note)||
+  return docs.filter(d=>!d.virtual&&(libraryKind==='All'||d.kind===libraryKind)&&(!q||match(d.name)||match(d.note)||
     rowsOf(d,'members').some(v=>match(v.title)||v.features.some(a=>match(a.name)))||d.features.some(a=>match(a.name)||match(a.kind))||d.metadata.some(pair=>match(pair[1]))||
-    rowsOf(d,'references').some(x=>match(x.title)||match(x.authors))||rowsOf(d,'history').some(x=>match(x.title))||rowsOf(d,'lanes').some(x=>match(x.label))))
+    rowsOf(d,'references').some(x=>match(x.title)||match(x.authors))||rowsOf(d,'history').some(x=>match(x.title))||rowsOf(d,'lanes').some(x=>match(x.label))||
+    rowsOf(d,'primers').some(p=>match(p.name)||match(p.sequence))))
     .sort((a,b)=>librarySort==='size'?b.size-a.size:a[librarySort].localeCompare(b[librarySort]));
 }
 function renderLibrary(){

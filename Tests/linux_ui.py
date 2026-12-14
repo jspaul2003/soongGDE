@@ -72,6 +72,8 @@ class TestViewer(host.Viewer):
         openDoc(sample);
         showTab('gel');
         if(!$('gelPlot'))throw Error('gel');
+        showTab('lab');
+        if(!$('labRun'))throw Error('lab');
         showTab('trace');
         if(!$('tracePlot'))throw Error('trace');
         showTab('records');

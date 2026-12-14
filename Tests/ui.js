@@ -84,7 +84,8 @@ for(const f of files){
     const ris=referenceExport(f);
     check(ris.split('ER  - \r\n').length===f.references.length+1 && $('exportCitations'),'RIS export');
   }
-  check(document.querySelectorAll('.records tbody tr').length===f.sections.length+f.lanes.length,'trace and lane directories');
+  check(document.querySelectorAll('.records tbody tr').length===f.sections.length+f.lanes.length+(f.primers?.length||0),'trace, lane and primer directories');
+  if(f.primers?.length)check(document.querySelector('#surface').textContent.includes('Primer directory'),'primer directory');
   check(document.querySelectorAll('.records .stored code').length===f.rows.length,'alignment archive');
   check(archiveData(f).history.length===f.history.length,'record index');
   if(f.history.length) {

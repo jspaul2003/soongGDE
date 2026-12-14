@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>SnapGene 9.0.0 · Local analysis</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.55 -apple-system,system-ui,sans-serif;color:#193440;margin:0;background:#f5f8f7}
+main,header>div{max-width:1310px;padding:35px 6%;margin:auto}
+header{background:#123d41;color:#fff}header>div{padding-top:40px;padding-bottom:41px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(31px,4vw,48px);font-weight:590;letter-spacing:-1.65px;line-height:1.25;margin:10px 0}
+h2{font-size:24px;letter-spacing:-.7px;line-height:1.3;margin-bottom:14px}h3{font-size:16px;margin-bottom:6px}
+p{max-width:82ch}p+p{margin-top:12px}header p{max-width:78ch;color:#cef0e6}
+.kicker,.num{font-size:11px;font-weight:650;letter-spacing:1.5px;text-transform:uppercase;color:#19736a}.kicker{color:#98e5cd}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;border-bottom:1px solid #ccdcd9;padding-bottom:28px}
+.summary strong{display:block;font-size:32px;letter-spacing:-1px;font-weight:590;line-height:1.35}
+.summary span{font-size:14px;color:#546973}
+section{margin:32px 0 45px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px 42px}
+article{border-top:1px solid #cfddda;padding-top:16px}
+article p{color:#445e66;font-size:14px}
+code{font:12.5px ui-monospace,Menlo,monospace;background:#e4eeeb;color:#155d56;padding:2px 4px;border-radius:3px;overflow-wrap:anywhere}
+a{color:#076c61}button,input,select{background:white;color:#21414a;font:inherit;font-size:14px;border:1px solid #bfd0cd;border-radius:7px;padding:8px 12px}button,select{cursor:pointer}
+button:hover{background:#e6f3ee}button:disabled{opacity:.4;cursor:default}
+.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:15px 0 12px}input{flex:auto;min-width:170px}
+select{font-weight:600;color:#146359}table{width:100%;border-spacing:0;border-collapse:separate;line-height:1.45;font-size:13px;font-variant-numeric:tabular-nums}th,td{padding:10px 13px;text-align:left;border-bottom:1px solid #e3ebea;vertical-align:top;overflow-wrap:anywhere;min-width:70px}
+th{background:#e0efea;color:#1a514d;white-space:nowrap;position:sticky;top:0;cursor:pointer}td:first-child{font-weight:520;min-width:145px}tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#f0f8f5}.wrap{overflow:auto;max-height:575px;border-radius:8px;border:1px solid #cfddda;background:white;margin:12px 0}
+#info,#count,.small{color:#506770;font-size:13px}.grow{flex:1}
+#evidence{scroll-margin-top:20px}
+#links{margin-top:21px;display:flex;flex-wrap:wrap;gap:8px}#links button{font-size:13px;color:#0c665b}
+#count{font-variant-numeric:tabular-nums}.notes{background:white;padding:23px 26px;border-left:4px solid #319683}
+@media(max-width:780px){.grid{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<header><div><div class="kicker">soongGDE &nbsp; / &nbsp; Local software analysis</div><h1>Inside SnapGene 9.0.0</h1>
+<p>What this installed Mac build contains, how its interface is organized, and which parts of its document format soongGDE can read. The evidence comes from the signed application bundle and its included examples.</p></div></header>
+<main>
+<div class="summary"><div><strong id="nf"></strong><span>Regular files hashed</span></div><div><strong id="nc"></strong><span>Qt classes matched across builds</span></div><div><strong id="nd"></strong><span>Document declarations</span></div><div><strong id="np"></strong><span>Packet types observed</span></div></div>
+<section><div class="num">01 &nbsp; Architecture</div><h2>How the interface fits together</h2>
+<div class="grid">
+<article><h3>Application and windows</h3><p>The executable contains Apple silicon and Intel builds. Both link Qt 6.8.6. Their Qt records place <code>DesktopApplication</code> under <code>BaseApplication</code>. <code>SequenceWindow</code> and <code>TraceWindow</code> share <code>MainWindow</code> as their parent. <code>ProteinWindow</code> inherits from <code>SequenceWindow</code>.</p></article>
+<article><h3>Shared viewers</h3><p><code>SequenceViewer</code>, <code>AlignmentViewer</code> and <code>TraceViewer</code> share <code>AbstractViewer</code>. SequenceViewer has 58 signals and 341 slots in its own Qt record. These are named notifications and handlers. The metadata alone cannot establish which ones connect at runtime.</p></article>
+<article><h3>Map and sequence</h3><p><code>SequenceView</code>, <code>MapView</code> and <code>StructureView</code> share <code>View</code>. <code>HistoryView</code> inherits from <code>MapView</code>. The translation catalogs identify circular and linear map contexts. Those two names lack separately verified Qt class records.</p></article>
+<article><h3>Coordinated selection</h3><p>The sequence view declares events for line width and pointer position. The container declares handlers for selection changes and coordinated scrolling. This suggests separate responsibilities for drawing and navigation. soongGDE uses one selected annotation to update all three browsing views.</p></article>
+<article><h3>Libraries and helpers</h3><p>Each executable declares 56 dependencies. Qt Widgets, Quick, XML, SVG, PDF, SQL and WebEngine appear in the dependency list. The bundle also contains a separate updater, plugins and helper executables. Presence does not establish which code runs for a given action.</p></article>
+<article><h3>What could be recovered</h3><p>The two architectures agree on 895 Qt class summaries, including 229 direct parent links and 4,947 local method records. The Japanese and Chinese catalogs contain 970 contexts each. Matching by exact name produces 1,573 distinct names across both sources. Catalog entries may include unused or shared text.</p></article>
+<article><h3>All 78 shipped binaries</h3><p>The 19 executables, 38 libraries and 21 plugins each have an Intel and an Apple silicon slice. Independent checks with Apple’s <code>otool</code> matched the 1,592 declared library loads across all 156 slices. The two slices agree on all 796 per-file library links.</p></article>
+<article><h3>How far the class hierarchy extends</h3><p>Of the 895 matching Qt records, 229 point to a recognized parent. Three have four resolved ancestors. The hierarchy table stops at the first missing parent. A root can indicate a framework base or an unresolved relationship. Another table indexes 529 selected interface methods.</p></article>
+</div><div id="links"></div></section>
+<section id="evidence"><div class="num">02 &nbsp; Evidence</div><h2>Search the installed build</h2>
+<div class="row"><select id="dataset" aria-label="Dataset"></select><input id="query" type="search" placeholder="Search this table" autocomplete="off" aria-label="Search"><button id="clear">Clear</button></div>
+<p id="info"></p><div class="wrap" id="wrapper"><table><thead id="heads"></thead><tbody id="rows"></tbody></table></div>
+<div class="row"><span id="count"></span><span class="grow"></span><button id="prev">Previous</button><button id="next">Next</button></div>
+</section>
+<section><div class="num">03 &nbsp; File structure</div><h2>What the sample documents reveal</h2>
+<div class="grid">
+<article><h3>Header and boundaries</h3><p>Each observed packet has a one-byte type and a four-byte big-endian payload length. The first packet is type 9 with a 14-byte payload. It starts with the eight ASCII characters <code>SnapGene</code> and three big-endian 16-bit values. The first value correlates with document family. The meaning of the other two remains uncertain.</p></article>
+<article><h3>Sequence text</h3><p>Types 0, 21 and 32 hold DNA, protein and RNA text respectively. The first payload byte holds flags. For the 206 DNA examples, the low bit matches circular topology in Biopython. soongGDE retains case and stored letters, including T in the two RNA examples.</p></article>
+<article><h3>Annotations and notes</h3><p>Type 10 stores XML feature records. Each record can contain several segments with one-based inclusive ranges, plus qualifier fields. Six sample segments cross the circular origin. Type 6 carries notes and document metadata. soongGDE displays direct text values. Other payloads, including separate primer records, remain outside its feature list.</p></article>
+<article><h3>Saved alignments</h3><p>Type 24 contains JSON metadata. Type 16 includes an identifier and a nested packet stream. Type 25 groups the saved rows. All 15 displayed rows matched the stored bytes. Removing gaps reproduced 14 source rows. A protein row omitted one trailing source character. The reason is unknown.</p></article>
+<article><h3>Embedded records</h3><p>The two gel files contain nine type 23 payloads with an identifier followed by another document header. Type 33 has a GelSummary XML root. The file inspector lists embedded blocks. It does not render gels. Some history packets are XZ-compressed. The report counts their XML fields without replaying operations.</p></article>
+<article><h3>Scope of the counts</h3><p>The packet tables cover 215 documents plus a bundled feature library with the same container header. The reader and interface checks cover those 215 documents plus four SCF files and one ZTR file. The five trace files use separate layouts. A filename extension alone can be ambiguous.</p></article>
+</div></section>
+<section><div class="num">04 &nbsp; Coverage</div><h2>What soongGDE 1.2 implements</h2>
+<div class="wrap"><table><thead><tr><th>Area</th><th>Verified in this build</th><th>Remaining limits</th></tr></thead><tbody>
+<tr><td>DNA, RNA, protein</td><td>210 bundled files, 1,203,167 stored sequence letters. Each DNA sequence and topology independently agreed with Biopython 1.83.</td><td>Other versions and arbitrary user files are unverified. Only the supported packet fields are decoded.</td></tr>
+<tr><td>Maps and features</td><td>3,011 feature records, 3,506 segments and 8,029 qualifier values checked against the source XML. Linked browsing, filtering, go-to-position and SVG export.</td><td>Independent drawing and palette. Dense maps may simplify labels or tracks. The feature list retains the parsed records.</td></tr>
+<tr><td>Other documents</td><td>Saved rows for three alignments, 11 lane records in two gels, and 16 sections in five trace files.</td><td>No alignment computation, virtual gels, chromatogram interpretation or general format conversion.</td></tr>
+<tr><td>Text files</td><td>Multi-record FASTA, FASTQ, GenBank, GenPept and EMBL. Clustal and Stockholm import for saved rows. Ten test fixtures cover file selection, coordinates and row display.</td><td>Only supported text variants. Unknown locations remain available as text. No inferred annotations or analysis of quality scores.</td></tr>
+<tr><td>Personal workspace</td><td>Separate local notes and named collections with content checks. SVG and PNG maps, TSV tables, text reports and JSON summaries. Display options include source colors and text size. The reader also verified 45 history nodes and 56 references.</td><td>Source documents remain read-only. No native collection editing, history replay, service accounts or sync.</td></tr>
+<tr><td>Other capabilities</td><td>Component names and file inventory indicate additional design, analysis, data-management and experimental tools.</td><td>No recreation of biological design or experimental workflows. The internal algorithms, implementation and complete runtime behavior remain unresolved.</td></tr>
+</tbody></table></div></section>
+<section class="notes"><div class="num">05 &nbsp; Method and provenance</div><h2>How to interpret the evidence</h2>
+<p>The analysis reads both Mach-O slices, load commands, section sizes and Qt 6 metadata. It validates string offsets, metadata version, local method indexes and signal counts, then compares class summaries across architectures. Parent links require a direct reference to another recognized record. An empty parent cell means no resolved link.</p>
+<p>The arm64 and Intel function-start tables contain <span id="funcs"></span> entries respectively. These counts describe compiled boundaries, including compiler-generated routines. Qt reflection covers only the exposed subset. No source code, complete call graph or implementation equivalence was recovered.</p>
+<p>Catalog counts come from the context tags in two compiled language resources. Class names, declarations and component names are evidence of structure. Their presence alone cannot prove behavior. Packet labels use XML roots or recurring byte patterns where corroborated. Unresolved records remain marked as such.</p>
+<p class="small">The original bundle passed deep, strict code-signature verification. The inventory hashes ordinary files and lists symbolic links without following them. No user documents were required.</p>
+<p class="small">Main executable SHA-256 &nbsp; <code id="hash"></code></p>
+</section></main>
+<script>
+const data=/*DATA*/;
+const definitions={
+modules:['All executable slices',['File','Architecture','Role','Minimum OS','SDK','Slice bytes','Library loads'],'Mach-O header fields from all verified executable files, including nested helper applications. Minimum OS and SDK values are build declarations.'],
+edges:['Library dependencies',['Referring file','Load name','Link type','Architectures','Filename check'],'One row per load name, referring file and link type. Matches use only the last path component. They do not resolve runtime search paths.'],
+uses:['Library usage',['Load name','Referring files','File names'],'The count is by distinct file path, independent of architecture. Search for a library to see which binaries declare it.'],
+ancestry:['Class hierarchy',['Class','First resolved class','Depth','Resolved path','Local methods'],'Every directly observed Qt class. Only recognized parent links are followed. The table omits indirect connections through unnamed classes.'],
+components:['Components',['Name','Evidence','Parent','Methods','Signals','Slots','Properties','Enums','JA','ZH'],'Both match means the Qt class summaries agree across builds. JA and ZH count catalog messages. Blank method fields mean catalog evidence only.'],
+methods:['View methods',['Class','Qt name','Kind','Arguments'],'Selected window, navigation, collection and settings classes. Each row was verified in both architectures. Overloads can share a name.'],
+types:['Document types',['Name','Extensions','Role','Rank','Identifiers'],'All CFBundleDocumentTypes entries, including the catch-all entry. This table describes SnapGene’s declarations. soongGDE supports the subset listed below.'],
+packets:['Packet types',['Type','Interpretation','Count','Min bytes','Max bytes','By extension'],'Top-level packets in 216 bundled containers. Lengths exclude the packet header.'],
+headers:['Header patterns',['Extension','Word 1','Word 2','Word 3','Files'],'The three 16-bit words following the eight-byte file signature.'],
+xml:['XML structure',['Packet','Element','Attribute names'],'Names observed in the bundled metadata. The contents of these fields are omitted.'],
+examples:['Example documents',['Bundle path','Extension','Bytes','Packets','Packet order'],'Packet IDs in file order. Paths start at Contents.'],
+libraries:['Linked libraries',['Load path','Apple silicon','Intel'],'Dependencies declared in each Mach-O slice. A weak dependency may be absent at runtime.'],
+sections:['Executable sections',['Section','Apple silicon bytes','Intel bytes'],'Section lengths from the 64-bit segment commands. Zero-fill sections occupy memory without corresponding file data.'],
+groups:['Bundle groups',['Folder or file','Regular files','Bytes'],'Top two path components, sorted by total logical file size. Symlinks are excluded from totals.'],
+binaries:['Mach-O candidates',['Path','Bytes'],'Files with a universal or Mach-O signature, including nested helpers.'],
+files:['Complete inventory',['Path','Type','Bytes','SHA-256'],'Regular files and symbolic links relative to Contents. Links are listed separately and are not followed.']
+};
+const el=id=>document.getElementById(id);
+const write=(id,v)=>el(id).textContent=typeof v==='number'?v.toLocaleString('en-US'):v;
+write('nf',data.files);write('nc',data.matched);write('nd',data.tables.types.length);write('np',data.tables.packets.length);write('hash',data.sha);
+write('funcs',['arm64','x86_64'].map(a=>data.architectures[a].functions.toLocaleString('en-US')).join(' and '));
+let page=0,sort=-1,dir=1;
+for(const [k,[label]] of Object.entries(definitions))el('dataset').add(new Option(label,k));
+function choose(key,search=''){
+  el('dataset').value=key;el('query').value=search;page=0;sort=-1;dir=1;render()
+}
+function render(){
+  const k=el('dataset').value,[label,headers,note]=definitions[k];
+  write('info',note);
+  const q=el('query').value.trim().toLowerCase();
+  let rows=data.tables[k].filter(r=>!q||r.join(' ').toLowerCase().includes(q));
+  if(sort>=0)rows.sort((a,b)=>dir*String(a[sort]).localeCompare(String(b[sort]),'en',{numeric:true}));
+  const tr=document.createElement('tr');
+  headers.forEach((h,i)=>{const cell=document.createElement('th');cell.textContent=h+(i===sort?(dir===1?' ↑':' ↓'):'');cell.onclick=()=>{dir=i===sort?-dir:1;sort=i;page=0;render()};tr.append(cell)});
+  el('heads').replaceChildren(tr);el('rows').replaceChildren();
+  const start=page*40,end=Math.min(start+40,rows.length);
+  for(const row of rows.slice(start,end)){
+    const t=document.createElement('tr');
+    for(const v of row){const cell=document.createElement('td');cell.textContent=typeof v==='number'?v.toLocaleString('en-US'):v;t.appendChild(cell)}
+    el('rows').appendChild(t)
+  }
+  el('wrapper').scrollTop=0;write('count',rows.length?((start+1)+'–'+end+' of '+rows.length.toLocaleString('en-US')):'No matching rows');
+  el('prev').disabled=page===0;el('next').disabled=end>=rows.length
+}
+for(const [label,k,q] of [['Sequence components','components','Sequence'],['Class hierarchy','ancestry',''],['View methods','methods',''],['All binaries','modules',''],['Library links','edges',''],['File types','types',''],['Packet directory','packets',''],['Libraries','libraries',''],['File hashes','files','']]){
+ const b=document.createElement('button');b.textContent=label;b.onclick=()=>{choose(k,q);el('evidence').scrollIntoView()};el('links').append(b)
+}
+el('dataset').onchange=()=>choose(el('dataset').value);el('query').oninput=()=>{page=0;render()};
+el('clear').onclick=()=>choose(el('dataset').value);el('prev').onclick=()=>{page--;render()};el('next').onclick=()=>{page++;render()};render()
+</script></body></html>

@@ -1,0 +1,40 @@
+# macOS and local build output
+.DS_Store
+/build/
+*.app/
+*.dSYM/
+DerivedData/
+xcuserdata/
+
+# Local inspection reports, test screenshots and archives
+/Report/
+/Tests/preview.png
+*.zip
+
+# Local settings, caches and Python environments
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+
+# Private workspaces and imported documents
+/Notes/
+/Collections.json
+*.dna
+*.rna
+*.prot
+*.dnaln
+*.praln
+*.gel
+*.clxn
+*.scf
+*.ztr
+*.fasta
+*.fastq
+*.fa
+*.fq
+*.gb
+*.gbk
+*.gbff
+*.embl

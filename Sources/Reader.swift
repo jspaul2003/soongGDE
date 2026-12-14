@@ -1,0 +1,392 @@
+import Foundation
+import CryptoKit
+import Compression
+
+struct ReadIssue: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+struct Segment: Codable {
+    let start, end: Int
+    let kind, color, label: String
+}
+struct Annotation: Codable {
+    let name, kind: String
+    let direction: Int
+    let hidden: Bool
+    var segments: [Segment] = []
+    var fields: [[String]] = []
+}
+struct Packet: Codable {
+    let code, offset, size: Int
+    let label: String
+}
+struct StoredRow: Codable {
+    let group, key: Int
+    let title, letters: String
+    let same: Bool?
+}
+struct ArchivedNode: Codable {
+    let key, title: String
+    let parent: Int?
+}
+struct LaneEntry: Codable {
+    let number, role, source, label: String
+}
+struct Record: Codable {
+    var members: [TextMember] = []
+    var units: String?
+    var history: [ArchivedNode] = []
+    var lanes: [LaneEntry] = []
+    var references: [[String:String]] = []
+    var sections: [[String]] = []
+    var rows: [StoredRow] = []
+    let id, name, kind: String
+    let size: Int
+    let versions: [Int]
+    var flags: Int?
+    var sequence = ""
+    var circular = false
+    var features: [Annotation] = []
+    var metadata: [[String]] = []
+    var packets: [Packet] = []
+    var warnings: [String] = []
+    var note = ""
+}
+
+// Only recognized XML packet types reach this delegate. Treat markup
+// stored inside descriptions and qualifier attributes as untrusted plain text.
+private final class XMLReader: NSObject, XMLParserDelegate {
+    let root: String
+    let length: Int
+    let circular: Bool
+    var features: [Annotation] = []
+    var metadata: [[String]] = []
+    var references: [[String:String]] = []
+    var history: [ArchivedNode] = []
+    var lanes: [LaneEntry] = []
+    var titles: [String:String] = [:]
+    private var ancestors: [Int] = []
+    private var stack: [String] = []
+    private var value = "", qualifier = ""
+    private var failure: String?
+    private var count = 0
+    private var hasRoot = false
+    init(_ root: String, _ length: Int, _ circular: Bool) {
+        self.root = root
+        self.length = length
+        self.circular = circular
+    }
+    func parse(_ data: Data) throws {
+        guard data.count <= 16*1024*1024, !data.contains(0),
+              let text = String(data: data, encoding: .utf8),
+              !text.contains("<!DOCTYPE"), !text.contains("<!ENTITY") else {
+            throw ReadIssue("Unsupported XML encoding, size, or declaration.")
+        }
+        let parser = XMLParser(data: data)
+        parser.delegate = self
+        parser.shouldResolveExternalEntities = false
+        parser.externalEntityResolvingPolicy = .never
+        guard parser.parse(), failure == nil, hasRoot, stack.isEmpty else {
+            throw ReadIssue(failure ?? "Malformed \(root) XML.")
+        }
+    }
+    private func stop(_ parser: XMLParser, _ message: String) {
+        failure = message
+        parser.abortParsing()
+    }
+    func parser(_ parser: XMLParser, didStartElement tag: String, namespaceURI: String?,
+                qualifiedName: String?, attributes a: [String: String] = [:]) {
+        count += 1
+        guard count <= 150000, stack.count < 32 else { return stop(parser, "XML exceeds the supported complexity.") }
+        if stack.isEmpty {
+            guard tag == root, !hasRoot else { return stop(parser, "Unexpected XML root.") }
+            hasRoot = true
+        }
+        let parent = stack.last
+        stack.append(tag)
+        if root == "HistoryTree" {
+            if tag == "Node" {
+                guard history.count < 10000 else { return stop(parser, "History exceeds supported size.") }
+                history.append(ArchivedNode(key:a["ID"] ?? "", title:String((a["name"] ?? "Unnamed record").prefix(1024)), parent:ancestors.last))
+                ancestors.append(history.count-1)
+            }
+            return
+        }
+        if root == "GelSummary" {
+            if tag == "InputFile", let id=a["segId"], let title=a["name"] {
+                guard titles[id] == nil else {return stop(parser,"Duplicate saved input identifier.")}
+                titles[id]=String(title.prefix(512))
+            }
+            if parent == "Lanes", tag.hasSuffix("Lane") {
+                guard lanes.count<2000 else {return stop(parser,"Too many saved lanes.")}
+                let role=tag=="LadderLane" ? "Reference" : tag=="TemplateLane" ? "Document" : "Other"
+                lanes.append(LaneEntry(number:a["number"] ?? "?",role:role,source:a["segId"] ?? "",label:""))
+            }
+            return
+        }
+        if root == "Notes" {
+            if tag=="Reference", parent=="References" {
+                guard references.count<2000 else {return stop(parser,"Too many references.")}
+                let keys=["title","authors","journalName","date","pubMedID","doi","pages","volume","issue","type"]
+                references.append(a.filter { keys.contains($0.key) })
+            }
+            if parent == root { value = "" }
+            return
+        }
+        if tag == "Feature", parent == "Features" {
+            guard features.count < 20000 else { return stop(parser, "Too many annotations.") }
+            features.append(Annotation(name: a["name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled",
+                                       kind: a["type"] ?? "feature", direction: Int(a["directionality"] ?? "") ?? 0,
+                                       hidden: a["visible"] == "0"))
+        } else if tag == "Segment", parent == "Feature", !features.isEmpty {
+            let parts = (a["range"] ?? "").split(separator: "-", omittingEmptySubsequences: false)
+            guard parts.count == 2, let x = Int(parts[0]), let y = Int(parts[1]),
+                  x > 0, y > 0, x <= length, y <= length, x <= y || circular else {
+                return stop(parser, "An annotation falls outside the sequence.")
+            }
+            features[features.count-1].segments.append(Segment(start: x, end: y, kind: a["type"] ?? "standard",
+                                                               color: a["color"] ?? "", label: a["name"] ?? ""))
+        } else if tag == "Q", parent == "Feature" {
+            qualifier = a["name"] ?? "Field"
+        } else if tag == "V", parent == "Q", !features.isEmpty {
+            if let v = a["text"] ?? a["int"] ?? a["predef"] {
+                features[features.count-1].fields.append([qualifier, v])
+            }
+        }
+    }
+    func parser(_ parser: XMLParser, foundCharacters text: String) {
+        if root == "Notes", stack.count >= 2 { value += text }
+    }
+    func parser(_ parser: XMLParser, foundCDATA data: Data) {
+        if root == "Notes", stack.count >= 2 { value += String(decoding: data, as: UTF8.self) }
+    }
+    func parser(_ parser: XMLParser, didEndElement tag: String, namespaceURI: String?, qualifiedName: String?) {
+        if root=="HistoryTree", tag=="Node", !ancestors.isEmpty { ancestors.removeLast() }
+        if stack.count == 2, root == "Notes" {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { metadata.append([tag, trimmed]) }
+        }
+        if !stack.isEmpty { stack.removeLast() }
+    }
+}
+
+enum Reader {
+    static let maxFile = 64 * 1024 * 1024
+    static let maxLetters = 8 * 1024 * 1024
+    static let kinds = [1: "DNA", 2: "Protein", 3: "DNA alignment", 4: "Protein alignment", 7: "RNA", 8: "Gel"]
+    static let sequencePackets = [1: 0, 2: 21, 7: 32]
+    static let labels = [0:"DNA sequence", 5:"Primers", 6:"Notes", 7:"History", 8:"Additional properties",
+                         9:"File header", 10:"Features", 14:"Custom enzyme sets", 17:"Alignable sequences",
+                         16:"Embedded record", 20:"Strand colors", 21:"Protein sequence", 23:"Embedded document", 24:"Alignment metadata", 25:"Saved rows", 33:"Gel summary", 28:"Enzyme visibility", 32:"RNA sequence"]
+    static func open(_ url: URL) throws -> Record {
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard info.isRegularFile == true, let size = info.fileSize, size <= maxFile else {
+            throw ReadIssue("Choose a regular file up to 64 MiB.")
+        }
+        return try read(Data(contentsOf: url), name: url.lastPathComponent)
+    }
+    static func read(_ bytes: Data, name: String) throws -> Record {
+        guard bytes.count <= maxFile, !bytes.isEmpty else { throw ReadIssue("Empty file or file larger than 64 MiB.") }
+        let id = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let b = [UInt8](bytes)
+        if b.starts(with:Array(".scf".utf8)) || b.starts(with:[174,90,84,82,13,10,26,10]) {
+            return try traceDirectory(b,name,id)
+        }
+        if b.first != 9 { return try TextDocuments.read(bytes,name:name,id:id) }
+        func u16(_ i: Int) -> Int { Int(b[i])*256 + Int(b[i+1]) }
+        guard b.count >= 19, b[0] == 9, u16(1) == 0, u16(3) == 14, b[5..<13].elementsEqual("SnapGene".utf8) else {
+            throw ReadIssue("Missing SnapGene header. Choose a supported SnapGene or text file.")
+        }
+        let type = u16(13)
+        let seqCode = sequencePackets[type]
+        var r = Record(id: id, name: name, kind: kinds[type] ?? "Document \(type)", size: b.count, versions: [type, u16(15), u16(17)])
+        var i = 0
+        var xml = [Int: Range<Int>]()
+        while i < b.count {
+            guard b.count-i >= 5, r.packets.count < 50000 else { throw ReadIssue("Incomplete packet or too many packets at offset \(i).") }
+            let k = Int(b[i]), n = u16(i+1)*65536 + u16(i+3), start = i+5
+            guard n <= b.count-start else { throw ReadIssue("Truncated packet at byte \(i).") }
+            let range = start..<(start+n)
+            guard i == 0 || k != 9 else { throw ReadIssue("Duplicate file header.") }
+            r.packets.append(Packet(code: k, offset: i, size: n, label: labels[k] ?? "Uninterpreted"))
+            if k == seqCode {
+                guard n > 1, n-1 <= maxLetters, r.flags == nil else {
+                    throw ReadIssue("Expected one nonempty sequence of up to \(maxLetters) letters.")
+                }
+                let letters = b[(start+1)..<(start+n)]
+                guard letters.allSatisfy(validLetter) else { throw ReadIssue("Unsupported characters in the sequence packet.") }
+                r.flags = Int(b[start])
+                r.circular = type == 1 && b[start] & 1 != 0
+                r.sequence = String(decoding: letters, as: UTF8.self)
+            } else if ([6,7,10].contains(k) && seqCode != nil) || (k==33 && type==8) {
+                guard xml[k] == nil else { throw ReadIssue("Duplicate metadata or feature packet.") }
+                xml[k] = range
+            }
+            i = start+n
+        }
+        if let range=xml[33] {
+            let parser=XMLReader("GelSummary",0,false)
+            do {
+                try parser.parse(bytes.subdata(in:range))
+                r.lanes=parser.lanes.map { lane in
+                    LaneEntry(number:lane.number,role:lane.role,source:lane.source,label:parser.titles[lane.source] ?? "")
+                }
+                if r.lanes.contains(where: { !$0.source.isEmpty && parser.titles[$0.source] == nil }) {
+                    r.warnings.append("Some lane labels could not be resolved.")
+                }
+            } catch { r.warnings.append("Lane directory omitted. "+error.localizedDescription) }
+        }
+        guard seqCode != nil else {
+            do { try nested(b,type,&r) }
+            catch { r.warnings.append("Container only. "+error.localizedDescription) }
+            return r
+        }
+        guard r.flags != nil else { throw ReadIssue("Missing \(r.kind) sequence packet.") }
+        if type == 7 && r.sequence.lowercased().contains("t") {
+            r.warnings.append("RNA letters are shown as stored, including T.")
+        }
+        if let range=xml[7] {
+            do {
+                let parser=XMLReader("HistoryTree",0,false)
+                try parser.parse(try historyData(bytes.subdata(in:range)))
+                r.history=parser.history
+            } catch { r.warnings.append("History omitted. "+error.localizedDescription) }
+        }
+        for k in [6, 10] {
+            guard let range = xml[k] else { continue }
+            let parser = XMLReader(k == 6 ? "Notes" : "Features", r.sequence.utf8.count, r.circular)
+            do {
+                try parser.parse(bytes.subdata(in: range))
+                if k == 6 { r.metadata = parser.metadata; r.references = parser.references } else { r.features = parser.features }
+            } catch {
+                r.warnings.append("\(parser.root) omitted. \(error.localizedDescription)")
+            }
+        }
+        return r
+    }
+    private static func historyData(_ data: Data) throws -> Data {
+        guard data.starts(with:[253,55,122,88,90,0]) else {return data}
+        let cap=8*1024*1024
+        var output=[UInt8](repeating:0,count:cap+1)
+        let n=data.withUnsafeBytes { src in
+            compression_decode_buffer(&output,cap+1,src.bindMemory(to:UInt8.self).baseAddress!,data.count,nil,COMPRESSION_LZMA)
+        }
+        guard n>0, n<=cap else { throw ReadIssue("Invalid or oversized XZ history.") }
+        return Data(output.prefix(n))
+    }
+
+    // Section indexes only. An offset points to a stored area, not a decoded result.
+    private static func traceDirectory(_ b: [UInt8], _ name: String, _ id: String) throws -> Record {
+        func word(_ off: Int)->Int {
+            Int(b[off])<<24 | Int(b[off+1])<<16 | Int(b[off+2])<<8 | Int(b[off+3])
+        }
+        let scf=b.first==46
+        var r=Record(id:id,name:name,kind:scf ? "SCF archive" : "ZTR archive",size:b.count,versions:[])
+        guard b.count >= (scf ? 128:10) else {throw ReadIssue("Truncated trace header.")}
+        if scf {
+            let version=String(decoding:b[36..<40],as:UTF8.self)
+            let width=word(40)
+            guard version=="3.00", width==1 || width==2 else {throw ReadIssue("Unsupported SCF header.")}
+            r.metadata=[["Version",version],["Samples",String(word(4))],["Stored calls",String(word(12))]]
+            let ranges=[("Samples",word(8),word(4)*4*width),("Base records",word(24),word(12)*12),
+                        ("Comments",word(32),word(28)),("Private data",word(52),word(48))]
+            var last=128
+            for (title,start,size) in ranges.sorted(by:{$0.1<$1.1}) where size>0 {
+                guard start>=last, start+size<=b.count else {throw ReadIssue("Invalid SCF section boundary.")}
+                r.sections.append([title,String(start),String(size)])
+                last=start+size
+            }
+        } else {
+            r.metadata=[["Version","\(b[8]).\(b[9])"]]
+            var offset=10
+            while offset < b.count {
+                guard b.count-offset>=12,r.sections.count<10000 else {throw ReadIssue("Invalid ZTR chunk header.")}
+                let tag=b[offset..<(offset+4)]
+                let sizeAt=offset+8+word(offset+4)
+                guard sizeAt+4<=b.count,tag.allSatisfy({$0>=32 && $0<127}) else {throw ReadIssue("Invalid ZTR metadata.")}
+                let size=word(sizeAt)
+                guard sizeAt+4+size<=b.count else {throw ReadIssue("Truncated ZTR chunk.")}
+                r.sections.append([String(decoding:tag,as:UTF8.self),String(sizeAt+4),String(size)])
+                offset=sizeAt+4+size
+            }
+        }
+        guard !r.sections.isEmpty else {throw ReadIssue("Empty trace archive.")}
+        return r
+    }
+    // An alignment stores a source block and a second copy of its existing
+    // display rows. Show only the stored rows. Never calculate a new alignment.
+    private static func nested(_ bytes: [UInt8], _ type: Int, _ r: inout Record) throws {
+        func word(_ i: Int) -> Int {
+            Int(bytes[i])<<24 | Int(bytes[i+1])<<16 | Int(bytes[i+2])<<8 | Int(bytes[i+3])
+        }
+        func children(_ p: Packet) throws -> [Packet] {
+            guard p.size >= 4 else { throw ReadIssue("Missing nested identifier.") }
+            let end = p.offset+5+p.size
+            var i = p.offset+9, list=[Packet]()
+            while i < end {
+                guard end-i >= 5, list.count < 10000 else { throw ReadIssue("Incomplete nested directory.") }
+                let k=Int(bytes[i]), n=word(i+1)
+                guard n <= end-i-5 else { throw ReadIssue("Truncated nested block.") }
+                list.append(Packet(code:k, offset:i, size:n, label:labels[k] ?? "Uninterpreted"))
+                i += n+5
+            }
+            return list
+        }
+        func row(_ packet: Packet) throws -> (Int,String) {
+            let blocks = try children(packet)
+            guard let data = blocks.first(where: { $0.code == (type==3 ? 0 : 21) }), data.size>1 else {
+                throw ReadIssue("No readable display row.")
+            }
+            let seq=bytes[(data.offset+6)..<(data.offset+5+data.size)]
+            guard seq.allSatisfy(validLetter) else { throw ReadIssue("Unsupported letters in a stored row.") }
+            return (word(packet.offset+5),String(decoding:seq,as:UTF8.self))
+        }
+        if type==8 {
+            for p in r.packets where p.code==23 {
+                let list = try children(p)
+                guard list.first?.code==9 else { throw ReadIssue("Unknown embedded gel record.") }
+                r.metadata.append(["Embedded ID \(word(p.offset+5))","\(list.count) blocks · types "+list.map{String($0.code)}.joined(separator:", ")])
+            }
+            if r.lanes.isEmpty { r.warnings.append("No readable saved lane directory. Only container metadata is available.") }
+            return
+        }
+        guard type==3 || type==4 else { throw ReadIssue("Unknown document family.") }
+        var titles=[Int:String](), originals=[Int:String]()
+        if let p = r.packets.first(where: {$0.code==24}), p.size<4*1024*1024 {
+            let body=Data(bytes[(p.offset+5)..<(p.offset+5+p.size)])
+            if let object=try? JSONSerialization.jsonObject(with:body) as? [String:Any],
+               let items=object["sequences"] as? [[String:Any]] {
+                for item in items {
+                    if let id=item["ID"] as? Int, let title=item["name"] as? String { titles[id]=String(title.prefix(200)) }
+                }
+            }
+        }
+        for p in r.packets where p.code==16 {
+            let (key,raw)=try row(p)
+            originals[key]=raw
+        }
+        var out=[StoredRow](), total=0
+        for p in r.packets where p.code==25 {
+            let parts=try children(p)
+            var width=0
+            for item in parts where item.code==16 {
+                let (key,text)=try row(item)
+                total += text.utf8.count
+                guard total<=maxLetters, out.count<2000 else { throw ReadIssue("Stored alignment too large to display.") }
+                guard width==0 || width==text.utf8.count else { throw ReadIssue("Unequal row widths in stored group.") }
+                width=text.utf8.count
+                let check = originals[key].map { $0==text.replacingOccurrences(of:"-",with:"") }
+                out.append(StoredRow(group:word(p.offset+5), key:key, title:titles[key] ?? "Row \(key)", letters:text, same:check))
+            }
+        }
+        guard !out.isEmpty else { throw ReadIssue("No saved rows available.") }
+        r.rows = out
+        if out.contains(where:{$0.same==false}) {
+            r.warnings.append("A saved row differs from its source after removing gaps. Stored text is shown unchanged.")
+        }
+    }
+    static func validLetter(_ c: UInt8) -> Bool {
+        (65...90).contains(c) || (97...122).contains(c) || [42, 45, 46, 63].contains(c)
+    }
+}

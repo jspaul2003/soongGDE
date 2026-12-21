@@ -12,7 +12,7 @@ const AnnotationEdits=(()=>{
   const current=()=>state().pages[doc.page||0];
   const blocked=d=>states.get(d)?.blocked||'';
   const pending=d=>!!states.get(d)?.pending;
-  const temporary=d=>d===sample||!!d.virtual;
+  const temporary=d=>d===sample||!!d.virtual||(typeof SequenceEdits!=='undefined'&&SequenceEdits.isDirty(d));
   const canCopy=d=>!!d?.sequence&&!d.lab;
   const hasHistory=action=>!!state()?.pages[doc.page||0]?.[action].length;
   function recover(d,fresh){
@@ -299,7 +299,17 @@ const AnnotationEdits=(()=>{
     if(bytes(text)>32*1024*1024)throw Error('This annotated copy exceeds 32 MiB. Export annotation tracks separately.');
     return text;
   }
-  return {load,recover,temporary,canCopy,hasHistory,status:syncStatus,pending,blocked,draft,result,retry,add,edit,edited,originalAt,info,describe,structure,saveStructure,
+  function rebaseSequence(d,index){
+    const s=states.get(d);
+    if(!s||!s.pages[index])return;
+    const record=members(d)[index]||d;
+    const page=s.pages[index];
+    page.base=record.features.slice();
+    page.value={edits:new Map(),structure:page.value.structure,info:page.value.info};
+    page.keys=page.base.map((_,i)=>i);
+    page.undo=[];page.redo=[];
+  }
+  return {load,recover,rebaseSequence,temporary,canCopy,hasHistory,status:syncStatus,pending,blocked,draft,result,retry,add,edit,edited,originalAt,info,describe,structure,saveStructure,
     history,reset:()=>change(empty(),null),filePanel,exportText};
 })();
 function annotationStructure(){return AnnotationEdits.structure()}

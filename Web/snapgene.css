@@ -117,6 +117,17 @@ dialog .stackLabel textarea{width:100%;font:12px/1.5 var(--mono);resize:vertical
 #tools select#enzymeSetSelect{max-width:155px}
 #tools #enzSearch,#tools #primerSearch{width:clamp(140px,18vw,230px)}
 
+#seqEditDialog{width:540px}
+#seqEditTabs{margin:8px 0 12px}
+#seqEditTabs button{flex:1;font-size:12px}
+#seqEditBody{min-height:130px}
+#seqEditBody input[type=number]{width:100%;border:1px solid var(--edge);border-radius:5px;padding:5px 8px}
+.seqTransformList{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
+.transformRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--faint)}
+.transformRow b,.transformRow small{display:block}
+#seqWriteMode{font:700 11px var(--mono);min-width:36px}
+#sequenceText .spot{box-shadow:inset 2px 0 0 var(--green);outline:none;background:color-mix(in srgb,var(--pale) 80%,transparent);color:var(--green)}
+
 @media(max-width:960px){
   #menubar{display:none}
 }

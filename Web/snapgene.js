@@ -76,11 +76,11 @@ const SnapGene=(()=>{
     if(!isDoubleStrandedDNA(d)||!d.sequence||d.sequence.length<6||d.sequence.length>500000)return {sites:[],counts:new Map()};
     const key=d.members?.[d.page||0]||d;
     const cached=enzymeCache.get(key);
-    if(cached&&cached.len===d.sequence.length&&cached.circ===!!d.circular)return cached;
+    if(cached&&cached.seq===d.sequence&&cached.circ===!!d.circular)return cached;
     const seq=d.sequence.toUpperCase().replaceAll('U','T');
     // Skip quickly if sequence contains non-IUPAC letters (gaps) or is purely N.
     if(/[^ACGTURYSWKMBDHVN]/.test(seq)||!/[ACGT]/.test(seq)){
-      const empty={sites:[],counts:new Map(),len:d.sequence.length,circ:!!d.circular};
+      const empty={sites:[],counts:new Map(),seq:d.sequence,circ:!!d.circular};
       enzymeCache.set(key,empty);
       return empty;
     }
@@ -117,7 +117,7 @@ const SnapGene=(()=>{
     }
     for(const s of sites)s.count=counts.get(s.enzyme)||1;
     sites.sort((a,b)=>a.cutPos-b.cutPos||a.enzyme.localeCompare(b.enzyme));
-    const entry={sites,counts,len:d.sequence.length,circ:!!d.circular};
+    const entry={sites,counts,seq:d.sequence,circ:!!d.circular};
     enzymeCache.set(key,entry);
     return entry;
   }
@@ -136,19 +136,19 @@ const SnapGene=(()=>{
     if(!isDoubleStrandedDNA(d)||!d.sequence||d.sequence.length<90||d.sequence.length>250000)return [];
     const key=d.members?.[d.page||0]||d;
     const cached=orfCache.get(key);
-    if(cached&&cached.len===d.sequence.length)return cached.rows;
+    if(cached&&cached.seq===d.sequence&&cached.circ===!!d.circular)return cached.rows;
     const seq=d.sequence.toUpperCase();
     if(/[^ACGTURYSWKMBDHVN]/.test(seq)||!seq.includes('ATG')){
-      orfCache.set(key,{rows:[],len:d.sequence.length});
+      orfCache.set(key,{rows:[],seq:d.sequence,circ:!!d.circular});
       return [];
     }
     try{
       const res=Lab.orfs([{key:'d',letters:seq,title:d.name,circular:!!d.circular}],['d'],{minAA:50});
       const rows=(res.data||[]).slice(0,40);
-      orfCache.set(key,{rows,len:d.sequence.length});
+      orfCache.set(key,{rows,seq:d.sequence,circ:!!d.circular});
       return rows;
     }catch(_){
-      orfCache.set(key,{rows:[],len:d.sequence.length});
+      orfCache.set(key,{rows:[],seq:d.sequence,circ:!!d.circular});
       return [];
     }
   }
@@ -432,6 +432,12 @@ const SnapGene=(()=>{
     const box=$('surface'),n=doc.sequence.length;
     const isDs=isDoubleStrandedDNA(doc);
     $('tools').innerHTML=`<h2 class="hideCompact">Sequence</h2>
+      <button id="editSeqBtn" title="Edit, insert, replace, or transform sequence"><i>${icon('edit')}</i><span class="hideCompact">Edit</span></button>
+      <button id="seqWriteMode" title="Insert mode: click bases and type directly (click to toggle Overwrite)">INS</button>
+      <div class="group hideCompact">
+        <button id="seqUndoBtn" title="Undo sequence edit (${shortcut('Z')})" aria-label="Undo sequence edit"><i>${icon('undo')}</i></button>
+        <button id="seqRedoBtn" title="Redo sequence edit (${shortcut('Y')})" aria-label="Redo sequence edit"><i>${icon('redo')}</i></button>
+      </div>
       <button id="addAnnotation" data-annotate="new" aria-label="Add annotation" title="Add annotation to the selected letters"><i>${icon('plus')}</i><span>Add annotation</span></button>
       ${isDs?`<select id="enzymeSetSelect" aria-label="Restriction enzyme set" title="Displayed restriction enzymes">
         <option value="unique">Unique cutters</option>
@@ -450,6 +456,11 @@ const SnapGene=(()=>{
       <label for="position" class="toolGroupLabel">Pos</label>
       <input id="position" value="${focusPos||1}" inputmode="numeric">
       <button id="go" class="primary">Go</button>`;
+    if($('editSeqBtn'))$('editSeqBtn').onclick=()=>SequenceEdits.openEditDialog('splice');
+    if($('seqWriteMode'))$('seqWriteMode').onclick=()=>{SequenceEdits.overwrite=!SequenceEdits.overwrite};
+    if($('seqUndoBtn'))$('seqUndoBtn').onclick=()=>SequenceEdits.undo();
+    if($('seqRedoBtn'))$('seqRedoBtn').onclick=()=>SequenceEdits.redo();
+    SequenceEdits.syncEditToolbar();
     if($('enzymeSetSelect')){
       $('enzymeSetSelect').value=layers.enzymeSet;
       $('enzymeSetSelect').onchange=e=>{layers.enzymeSet=e.target.value;layers.showEnzymes=e.target.value!=='none';refreshActiveView()};
@@ -950,7 +961,7 @@ const SnapGene=(()=>{
     bar.innerHTML=docs.map((f,i)=>`<div class="docTab ${f===doc?'current':''}" role="tab" aria-selected="${f===doc}" draggable="true" data-doc="${i}" title="${esc(f.name+(f.sequence?' · '+fmt(f.sequence.length)+' '+unit(f):'')+' · '+f.kind)}">
       <span class="tabIcon">${icon(docIconKey(f))}</span>
       <span class="ellipsis">${esc(f.name)}</span>
-      ${f.dirty?'<span class="tabDirty" title="Unsaved personal note"></span>':''}
+      ${f.dirty||(typeof SequenceEdits!=='undefined'&&SequenceEdits.isDirty(f))?'<span class="tabDirty" title="Unsaved edits or note"></span>':''}
       <button class="bare" data-close="${i}" aria-label="Close document" title="Close tab (${shortcut('W')})"><i>${icon('x')}</i></button>
     </div>`).join('');
     bar.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -1011,7 +1022,9 @@ const SnapGene=(()=>{
         {label:'Open Example (Atlas 01.dna)',run:()=>openDoc(sample)},
         '-',
         {label:'Save Personal Note',shortcut:shortcut('S'),disabled:doc===sample||doc.virtual,run:savePersonalNote},
-        {label:'Save Annotated Copy…',disabled:!AnnotationEdits.canCopy(doc),run:()=>exportRecord('gde')},
+        {label:'Save Sequence as GenBank (.gb)…',disabled:!hasSeq,run:()=>exportRecord('gb')},
+        {label:'Save Sequence as FASTA (.fa)…',disabled:!hasSeq,run:()=>exportRecord('fa')},
+        {label:'Save Annotated Copy (.gde)…',disabled:!AnnotationEdits.canCopy(doc),run:()=>exportRecord('gde')},
         {label:'Export Annotations (GFF3)',disabled:!hasSeq,run:()=>exportRecord('gff3')},
         {label:'Export Map (SVG)',disabled:!hasSeq,run:()=>exportRecord('svg')},
         {label:'Export Map Image (PNG)',disabled:!hasSeq,run:()=>graphic('save')},
@@ -1023,6 +1036,16 @@ const SnapGene=(()=>{
         {label:'Close Other Tabs',disabled:docs.length<2,run:()=>{const keep=doc;for(const other of [...docs])if(other!==keep)closeDoc(other)}}
       ];
       case 'edit': return [
+        {label:'Undo Sequence Edit',disabled:!SequenceEdits.canUndo(doc),run:()=>SequenceEdits.undo()},
+        {label:'Redo Sequence Edit',disabled:!SequenceEdits.canRedo(doc),run:()=>SequenceEdits.redo()},
+        {label:'Insert / Replace Bases…',disabled:!hasSeq,run:()=>SequenceEdits.openEditDialog('splice')},
+        {label:'Edit Full Sequence…',disabled:!hasSeq,run:()=>SequenceEdits.openEditDialog('full')},
+        {label:'Delete Selected Bases',disabled:!range,run:()=>{try{SequenceEdits.splice(range.start-1,range.end-range.start+1,'','Deleted '+fmt(range.end-range.start+1)+' '+unit(doc)+'.')}catch(err){toast(err.message,true)}}},
+        {label:'Reverse Complement Selection',disabled:!range||!isDNA(doc),run:()=>{try{SequenceEdits.reverseComplement(range.start,range.end)}catch(err){toast(err.message,true)}}},
+        {label:'Reverse Complement Sequence',disabled:!hasSeq||!isDNA(doc),run:()=>{try{SequenceEdits.reverseComplement()}catch(err){toast(err.message,true)}}},
+        {label:'Transform (Origin / Topology / Case)…',disabled:!hasSeq,run:()=>SequenceEdits.openEditDialog('transform')},
+        {label:'Revert Sequence to Original',disabled:!SequenceEdits.isDirty(doc),run:()=>SequenceEdits.revertToOriginal()},
+        '-',
         {label:'Undo Annotation Change',disabled:!AnnotationEdits.hasHistory('undo'),run:()=>annotationAction('undo')},
         {label:'Redo Annotation Change',disabled:!AnnotationEdits.hasHistory('redo'),run:()=>annotationAction('redo')},
         {label:'Edit Record Details…',disabled:!hasSeq,run:()=>annotationAction('record')},
@@ -1288,12 +1311,19 @@ const SnapGene=(()=>{
       const range=selectionRange();
       ev.preventDefault();
       showContextMenu(ev.clientX,ev.clientY,[
+        {label:'Insert / Replace Bases…',disabled:!doc.sequence,run:()=>SequenceEdits.openEditDialog('splice')},
+        {label:'Edit Full Sequence…',disabled:!doc.sequence,run:()=>SequenceEdits.openEditDialog('full')},
+        {label:'Delete Selected Bases',disabled:!range,run:()=>{try{SequenceEdits.splice(range.start-1,range.end-range.start+1,'','Deleted '+fmt(range.end-range.start+1)+' '+unit(doc)+'.')}catch(err){toast(err.message,true)}}},
+        {label:'Reverse Complement Selection',disabled:!range||!isDNA(doc),run:()=>{try{SequenceEdits.reverseComplement(range.start,range.end)}catch(err){toast(err.message,true)}}},
+        '-',
         {label:'Copy Selected Sequence',disabled:!range,run:()=>copyText(extractSequence(doc,range.start,range.end),'Copied selected sequence.')},
         {label:'Copy Reverse Complement',disabled:!range||!isDNA(doc),run:()=>copyText(Lab.rc(extractSequence(doc,range.start,range.end)),'Copied reverse complement.')},
         '-',
         {label:tab==='map'?'Switch to Sequence View':'Switch to Map View',run:()=>showTab(tab==='map'?'sequence':'map')},
         {label:'Design Primers in Lab…',disabled:!isDoubleStrandedDNA(doc),run:()=>openLabOperation('primers',range?{targetStart:range.start,targetEnd:range.end}:null)},
-        {label:'Export Map (SVG)',disabled:!doc.sequence,run:()=>native('save',{ext:'svg',content:exportText('svg'),name:pageFile(doc)+' map'})},
+        {label:'Export Sequence as GenBank (.gb)',disabled:!doc.sequence,run:()=>exportRecord('gb')},
+        {label:'Export Sequence as FASTA (.fa)',disabled:!doc.sequence,run:()=>exportRecord('fa')},
+        {label:'Export Map (SVG)',disabled:!doc.sequence,run:()=>exportRecord('svg')},
         {label:'Export Map Image (PNG)',disabled:!doc.sequence,run:()=>graphic('save')}
       ]);
     });
@@ -1327,7 +1357,7 @@ const SnapGene=(()=>{
 
     // Keyboard shortcuts: Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+N, Map Zoom Ctrl++/-/0, Escape closes popups
     document.addEventListener('keydown',ev=>{
-      if($('annotationDialog').open||$('trackPicker')?.open||ev.defaultPrevented)return;
+      if($('annotationDialog').open||$('seqEditDialog')?.open||$('trackPicker')?.open||ev.defaultPrevented)return;
       if(ev.key==='Escape'){closeAllPopups()}
       const mod=ev.ctrlKey||ev.metaKey;
       if(ev.ctrlKey&&ev.key==='Tab'&&docs.length>1){

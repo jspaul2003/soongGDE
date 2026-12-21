@@ -128,7 +128,7 @@ const annotationAction=(()=>{
     if(e.target.closest('[data-annotate="new"]'))e.preventDefault();
   });
   document.addEventListener('keydown',e=>{
-    if(dialog.open||$('options').open||$('newSeqDialog').open||$('trackPicker')?.open||!doc?.sequence||e.altKey||!(e.ctrlKey||e.metaKey)||
+    if(dialog.open||$('options').open||$('newSeqDialog').open||$('seqEditDialog')?.open||$('trackPicker')?.open||!doc?.sequence||e.altKey||!(e.ctrlKey||e.metaKey)||
        e.target.closest?.('input,textarea,select,[contenteditable]'))return;
     const key=e.key.toLowerCase();
     if(!['map','features','sequence'].includes(tab))return;

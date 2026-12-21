@@ -163,13 +163,14 @@ function resizeSequence(){
   let anchor=0,offset=0;
   if(old){
     const y=box.scrollTop*old.scale;
-    const spot=old.ys[Math.floor((focusPos-1)/perLine)]-y;
+    const oldRow=Math.min(old.rows-1,Math.max(0,Math.floor((focusPos-1)/perLine)));
+    const spot=old.ys[oldRow]-y;
     if(focusPos&&spot>=0&&spot<old.viewport){
-      anchor=focusPos-1;
+      anchor=Math.min(doc.sequence.length-1,Math.max(0,focusPos-1));
       offset=spot*box.clientHeight/old.viewport;
     }else{
-      anchor=old.rowAt(y)*perLine;
-      offset=old.ys[anchor/perLine]-y;
+      anchor=Math.min(doc.sequence.length-1,old.rowAt(y)*perLine);
+      offset=old.ys[Math.min(old.rows-1,Math.floor(anchor/perLine))]-y;
     }
   }
   const ruler=document.createElement('div');

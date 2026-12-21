@@ -29,6 +29,12 @@ private struct AnnotationFiles {
                 $0.hasPrefix("##sequence-region ") || (!$0.hasPrefix("#") && $0.split(separator:"\t",omittingEmptySubsequences:false).count == 9)
             }
         }
+        if ext == "fa" {
+            return bytes.count <= 32 * 1024 * 1024 && text.hasPrefix(">")
+        }
+        if ext == "gb" {
+            return bytes.count <= 32 * 1024 * 1024 && text.hasPrefix("LOCUS ") && text.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("//")
+        }
         return true
     }
     private func path(_ id: String) throws -> URL {
@@ -94,6 +100,12 @@ final class FileView: WKWebView {
         let files = urls(sender)
         if files.isEmpty { return false }
         receiveFiles?(files)
+        if ext == "fa" {
+            return bytes.count <= 32 * 1024 * 1024 && text.hasPrefix(">")
+        }
+        if ext == "gb" {
+            return bytes.count <= 32 * 1024 * 1024 && text.hasPrefix("LOCUS ") && text.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("//")
+        }
         return true
     }
 }
@@ -414,7 +426,7 @@ final class FileView: WKWebView {
             } catch { send("error","Could not save note. "+error.localizedDescription) }
         case "save":
             guard !testing else {return}
-            guard let ext = body["ext"] as? String, ["svg","tsv","txt","json","png","ris","gff3","gde"].contains(ext),
+            guard let ext = body["ext"] as? String, ["svg","tsv","txt","json","png","ris","gff3","gde","fa","gb"].contains(ext),
                   let content = body["content"] as? String, let name = body["name"] as? String else { return }
             let payload:Data
             if ext=="png" {

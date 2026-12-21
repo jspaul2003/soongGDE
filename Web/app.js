@@ -93,7 +93,8 @@ function activate(d){
 }
 function renderHeading(d){
   const label=d.members?.length?d.name:AnnotationEdits.info(d)?.title||d.recordTitle||d.name;
-  $('heading').innerHTML=`<span class="ellipsis" title="${esc(d.name)}">${esc(label)}</span><span class="badge">${esc(d.kind)}</span>`+pageSelector(d)+(d.virtual?'<span class="badge">Session</span>':'')+(d===sample?'<span class="badge demo">Example</span>':'');
+  const seqMod=typeof SequenceEdits!=='undefined'&&SequenceEdits.isDirty(d);
+  $('heading').innerHTML=`<span class="ellipsis" title="${esc(d.name)}">${esc(label)}</span><span class="badge">${esc(d.kind)}</span>`+pageSelector(d)+(seqMod?'<span class="badge demo">Edited</span>':'')+(d.virtual?'<span class="badge">Session</span>':'')+(d===sample?'<span class="badge demo">Example</span>':'');
 }
 function refreshTypes(){
   const types=[...new Set(doc.features.map(a=>a.kind))].sort();
@@ -305,6 +306,8 @@ function fileView(){
   if(editor)editor.value=doc.note??'';
 }
 function exportText(ext){
+  if(ext==='fa')return SequenceEdits.exportFasta(doc);
+  if(ext==='gb')return SequenceEdits.exportGenBank(doc);
   if(ext==='gde'||ext==='gff3')return AnnotationEdits.exportText(ext);
   if(ext==='svg')return '<?xml version="1.0" encoding="UTF-8"?>\n'+drawMap(doc,visible,selected,labels,linear,SnapGene.mapOptions());
   if(ext==='tsv'){
@@ -329,13 +332,13 @@ function exportText(ext){
 function exportRecord(ext){
   if(ext==='png'){graphic('save');return}
   try{
-    const suffix={txt:'report',svg:'map',tsv:'features',json:'structure',gde:'annotated',gff3:'annotations'}[ext];
+    const suffix={txt:'report',svg:'map',tsv:'features',json:'structure',gde:'annotated',gff3:'annotations',fa:'sequence',gb:'sequence'}[ext];
     native('save',{ext,content:exportText(ext),name:pageFile(doc)+' '+suffix});
   }catch(error){toast(error.message,true)}
 }
 function menu(){
   const m=$('menu');
-  m.innerHTML=[...(AnnotationEdits.canCopy(doc)?[['gde','Annotated copy']]:[]),...(doc.sequence?[['gff3','Annotation tracks'],['svg','Vector map'],['png','Map image'],['tsv','Visible annotations']]:[]),['txt','Report with note'],['json','File structure']].map(([ext,text])=>`<button data-save="${ext}">${text} <small>${ext.toUpperCase()}</small></button>`).join('');
+  m.innerHTML=[...(doc.sequence?[['gb','GenBank sequence'],['fa','FASTA sequence']]:[]),...(AnnotationEdits.canCopy(doc)?[['gde','Annotated copy']]:[]),...(doc.sequence?[['gff3','Annotation tracks'],['svg','Vector map'],['png','Map image'],['tsv','Visible annotations']]:[]),['txt','Report with note'],['json','File structure']].map(([ext,text])=>`<button data-save="${ext}">${text} <small>${ext.toUpperCase()}</small></button>`).join('');
   m.hidden=!m.hidden;
 }
 function receive(action,data){
@@ -400,7 +403,7 @@ document.addEventListener('input',e=>{
   $('saved').textContent='Unsaved changes';
 });
 document.addEventListener('keydown',e=>{
-  if($('options').open||$('newSeqDialog').open||$('annotationDialog').open||e.defaultPrevented)return;
+  if($('options').open||$('newSeqDialog').open||$('annotationDialog').open||$('seqEditDialog')?.open||e.defaultPrevented)return;
   if(e.key==='Escape'){
     if(!$('menu').hidden)$('menu').hidden=true;
     else if(e.target.id!=='filter'&&e.target.id!=='note'){choose(null);SnapGene.clearRangeSelection()}
@@ -421,7 +424,8 @@ document.addEventListener('click',e=>{
       if(el.closest('.letters'))return;
       window.getSelection().removeAllRanges();
     }
-    choose(+feature,el.matches('.seqTrack,[data-track-choice]')?+el.dataset.start:null);return;
+    const clickPos=el.matches('.seqTrack,[data-track-choice]')?+el.dataset.start:(el.closest('#sequenceText .letters')&&focusPos?focusPos:null);
+    choose(+feature,clickPos);return;
   }
   if(key||goto){showTab(key||goto);return}
   if(el.dataset.page!=null){adjustPage(doc,+el.dataset.page);showTab('sequence');return}
@@ -450,4 +454,5 @@ window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setT
   if(tab==='sequence')resizeSequence();
 },100)});
 SnapGene.bindEvents();
+SequenceEdits.bindEvents();
 openDoc(sample);native('ready');

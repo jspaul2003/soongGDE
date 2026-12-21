@@ -181,6 +181,22 @@
     <button class="primary" id="createNewSeq" type="button">Create Tab</button>
   </div>
 </dialog>
+<dialog id="seqEditDialog" aria-label="Edit sequence">
+  <h2>Edit Sequence</h2>
+  <p class="muted" id="seqEditContext"></p>
+  <div id="seqEditTabs" class="group" role="tablist">
+    <button type="button" data-edit-tab="splice" class="on">Insert / Replace</button>
+    <button type="button" data-edit-tab="full">Full Sequence</button>
+    <button type="button" data-edit-tab="transform">Transform</button>
+  </div>
+  <div id="seqEditBody"></div>
+  <p id="seqEditError" class="warning" role="alert" hidden></p>
+  <div class="row">
+    <div class="grow"></div>
+    <button id="cancelSeqEdit" type="button">Cancel</button>
+    <button class="primary" id="applySeqEdit" type="button">Apply</button>
+  </div>
+</dialog>
 <script src="drawing.js"></script>
 <script src="history.js"></script>
 <script src="records.js"></script>
@@ -198,5 +214,6 @@
 <script src="annotation-files.js"></script>
 <script src="annotations.js"></script>
 <script src="annotation-form.js"></script>
+<script src="sequence-edit.js"></script>
 <script src="app.js"></script>
 </body></html>

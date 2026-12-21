@@ -54,7 +54,7 @@ def settings(data):
 def export_data(message):
     ext = message.get("ext")
     content = message.get("content")
-    if ext not in ("svg", "tsv", "txt", "json", "png", "ris", "gff3", "gde") or not isinstance(content, str):
+    if ext not in ("svg", "tsv", "txt", "json", "png", "ris", "gff3", "gde", "fa", "gb") or not isinstance(content, str):
         raise ValueError("Unsupported export format.")
     name = str(message.get("name") or "soongGDE").replace("/", "-").replace("\0", "")
     name = name.encode()[:220].decode(errors="ignore") + "." + ext
@@ -64,6 +64,13 @@ def export_data(message):
             raise ValueError("Invalid map image.")
     else:
         data = content.encode()
+    if ext in ("fa", "gb"):
+        if len(data) > 32 * 1024 * 1024:
+            raise ValueError("Sequence exports are limited to 32 MiB.")
+        if ext == "fa" and not content.startswith(">"):
+            raise ValueError("Expected a FASTA sequence export.")
+        if ext == "gb" and (not content.startswith("LOCUS ") or not content.rstrip().endswith("//")):
+            raise ValueError("Expected a GenBank sequence export.")
     if ext == "gff3":
         lines = content.splitlines()
         if not lines or lines[0] != "##gff-version 3" or any(

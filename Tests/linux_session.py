@@ -100,9 +100,14 @@ def annotations(native, source, key):
         data = json.dumps({"format": "soongGDE annotations", "version": 1, "source": origin})
         assert export_data({"ext": "gde", "content": data}) == ("soongGDE.gde", data.encode())
     for ext, bad in (("gff3", gff+"##FASTA\n>Example\nNNNN\n"), ("gff3", gff+"NNNN"),
-                     ("gde", text), ("gde", data+" "*(32*1024*1024))):
+                     ("gde", text), ("gde", data+" "*(32*1024*1024)),
+                     ("fa", "not-fasta"), ("gb", "LOCUS missing terminator")):
         with rejects(ValueError):
             export_data({"ext": ext, "content": bad})
+    fa = ">Edited\nACGT\n"
+    gb = "LOCUS       Edited                     4 bp    DNA     linear   SYN 21-DEC-2026\nORIGIN\n        1 acgt\n//\n"
+    assert export_data({"ext": "fa", "content": fa}) == ("soongGDE.fa", fa.encode())
+    assert export_data({"ext": "gb", "content": gb}) == ("soongGDE.gb", gb.encode())
 
 
 def run(folder):

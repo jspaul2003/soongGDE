@@ -102,10 +102,12 @@ function libraryView(){
 function filteredDocs(){
   const q=libraryQuery.trim().toLowerCase();
   const match=x=>String(x??'').toLowerCase().includes(q);
-  const matchesMember=v=>match(v.title)||rowsOf(v,'features').some(a=>match(a.name)||match(a.kind))||
+  const matchesMember=(d,v,i)=>match(v.title)||match(currentLabel(d,i))||
+      match(AnnotationEdits.info(d,i)?.description??v.recordDescription)||
+      rowsOf(v,'features').some(a=>match(a.name)||match(a.kind)||match(a.comment))||
     rowsOf(v,'metadata').some(pair=>match(pair[1]));
   return docs.filter(d=>!d.virtual&&(libraryKind==='All'||d.kind===libraryKind)&&(!q||match(d.name)||match(d.note)||
-    (d.members?.length?d.members.some(matchesMember):matchesMember(d))||
+    (d.members?.length?d.members.some((v,i)=>matchesMember(d,v,i)):matchesMember(d,d,0))||
     rowsOf(d,'references').some(x=>match(x.title)||match(x.authors))||rowsOf(d,'history').some(x=>match(x.title))||rowsOf(d,'lanes').some(x=>match(x.label))||
     rowsOf(d,'primers').some(p=>match(p.name)||match(directoryText(p)))))
     .sort((a,b)=>librarySort==='size'?b.size-a.size:a[librarySort].localeCompare(b[librarySort]));

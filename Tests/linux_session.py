@@ -2,11 +2,13 @@
 from hashlib import sha256
 import json
 import lzma
+import os
 from pathlib import Path
 import struct
 import sys
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "build/soongGDE-linux"
@@ -20,6 +22,87 @@ def block(tag, value):
 
 def header(family):
     return block(9, b"SnapGene" + struct.pack(">HHH", family, 15, 20))
+
+
+def annotations(native, source, key):
+    rejects = TestCase().assertRaises
+    snapshot = source.read_bytes()
+    edits = native.directory / "Annotations" / (key + ".json")
+    payload = {"version": 1, "source": key, "pages": [{"label": "Draft α"}]}
+    text = json.dumps(payload, ensure_ascii=False)
+    assert "annotationEdits" not in native.read(source)
+    for unknown in ("../unknown", "0"*64, "sample"):
+        native.annotations_changed(unknown, True)
+        with rejects(ValueError):
+            native.save_annotations(unknown, text)
+    assert not native.annotation_dirty
+    native.annotations_changed(key, True)
+    native.annotations_changed(key, 0)
+    with rejects(ValueError):
+        native.close(key)
+    native.dirty.add(key)
+    native.save_annotations(key, text)
+    assert not native.annotation_dirty and key in native.dirty
+    assert edits.read_text() == text and not edits.stat().st_mode & 0o077
+    assert not edits.parent.stat().st_mode & 0o077
+    assert native.read(source, key)["annotationEdits"] == text
+    copy = source.with_name("Copy.dna")
+    copy.write_bytes(snapshot)
+    assert native.read(copy)["annotationEdits"] == text
+    copy.write_bytes(snapshot + block(200, b"changed"))
+    assert "annotationEdits" not in native.read(copy)
+
+    for invalid in (None, "{}", "{", "[]", json.dumps({**payload, "source": "0"*64}),
+                    json.dumps({**payload, "sequence": "NNNN"}),
+                    json.dumps({**payload, "pages": {}}), json.dumps({**payload, "version": True}),
+                    json.dumps({**payload, "pages": [float("nan")]}), "α"*(2*1024*1024)+text):
+        with rejects(ValueError):
+            native.save_annotations(key, invalid)
+        assert edits.read_text() == text
+    native.save_note(key, "A temporary note")
+    assert key in native.annotation_dirty and not native.dirty
+    with patch("session.os.replace", side_effect=OSError("cannot replace")):
+        with rejects(OSError):
+            native.save_annotations(key, json.dumps({**payload, "pages": []}))
+    assert edits.read_text() == text and list(edits.parent.iterdir()) == [edits]
+    with rejects(ValueError):
+        native.close(key)
+    cleared = json.dumps({**payload, "pages": []})
+    native.save_annotations(key, cleared)
+    assert native.read(source)["annotationEdits"] == cleared and not native.annotation_dirty
+    native.close(key)
+
+    # Bad sidecars never mask the source. Block overwrites until a clean reopen.
+    edits.unlink()
+    for make_bad in (lambda: edits.write_bytes(b"\xff"), lambda: edits.write_bytes(bytes(4*1024*1024+1)),
+                     lambda: edits.symlink_to(source), lambda: os.mkfifo(edits)):
+        make_bad()
+        record = native.read(source)
+        assert record["annotationEditsError"] and "annotationEdits" not in record and record["id"] == key
+        native.opened(source, record)
+        with rejects(ValueError):
+            native.save_annotations(key, text)
+        native.annotations_changed(key, False)
+        edits.unlink()
+        # Reopen a repaired file in the same tab, without losing other open state.
+        native.opened(source, native.read(source))
+        native.save_annotations(key, text)
+        assert native.read(source)["annotationEdits"] == text
+        native.close(key)
+        edits.unlink()
+    native.opened(source, native.read(source))
+    native.save_annotations(key, text)
+    assert source.read_bytes() == snapshot
+
+    gff = "##gff-version 3\n##sequence-region Example 1 4\nExample\t.\tregion\t1\t4\t.\t.\t.\tID=a\n"
+    assert export_data({"ext": "gff3", "content": gff}) == ("soongGDE.gff3", gff.encode())
+    for origin in (key, "sample", "session"):
+        data = json.dumps({"format": "soongGDE annotations", "version": 1, "source": origin})
+        assert export_data({"ext": "gde", "content": data}) == ("soongGDE.gde", data.encode())
+    for ext, bad in (("gff3", gff+"##FASTA\n>Example\nNNNN\n"), ("gff3", gff+"NNNN"),
+                     ("gde", text), ("gde", data+" "*(32*1024*1024))):
+        with rejects(ValueError):
+            export_data({"ext": ext, "content": bad})
 
 
 def run(folder):
@@ -76,6 +159,7 @@ def run(folder):
         assert any("personal note could not be loaded" in warning for warning in recovered["warnings"])
         assert notes.read_bytes() == content
     native.save_note(key, "A temporary note")
+    annotations(native, source, key)
 
     native.save_settings({"appearance": "dark", "letters": 16, "group": 300, "showHidden": False})
     expected = {"appearance": "dark", "letters": 16, "palette": "arc", "group": 10, "showHidden": False}
@@ -127,4 +211,4 @@ def run(folder):
 
 with TemporaryDirectory() as temp:
     run(Path(temp))
-print("Linux file, note, archive, collection, settings and export checks passed")
+print("Linux file, note, annotation, archive, collection, settings and export checks passed")

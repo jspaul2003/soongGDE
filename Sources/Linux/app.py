@@ -115,7 +115,7 @@ class Viewer(Gtk.Application):
     def terminated(self, view, reason):
         self.ready = False
         Gtk.AlertDialog(message="The document view stopped.",
-                        detail="Reopen soongGDE to continue. Unsaved notes may have been lost.").show(self.window)
+                        detail="Reopen soongGDE to continue. Unsaved notes or annotation edits may have been lost.").show(self.window)
 
     def send(self, action, data=""):
         if not self.ready:
@@ -179,6 +179,20 @@ class Viewer(Gtk.Application):
             elif cmd == "note":
                 self.state.save_note(key, body["text"])
                 self.send("saved", {"id": key, "request": body["request"]})
+            elif cmd == "annotationsDirty":
+                self.state.annotations_changed(key, body.get("dirty"))
+            elif cmd == "annotationsSave":
+                request = body.get("request")
+                reply = {"id": key, "request": request}
+                try:
+                    if type(request) is not int or request < 0:
+                        raise ValueError("Invalid annotation save request.")
+                    self.state.save_annotations(key, body.get("text"))
+                except (ValueError, OSError) as error:
+                    reason = str(error) if isinstance(error, ValueError) else "Check storage and permissions."
+                    self.send("annotationsError", {**reply, "message": "Could not save annotations. " + reason})
+                else:
+                    self.send("annotationsSaved", reply)
             elif cmd == "save":
                 self.save_file(*export_data(body))
             elif cmd == "print" and body.get("ext") == "png":
@@ -315,9 +329,9 @@ class Viewer(Gtk.Application):
         prompt.choose(self.window, None, chosen)
 
     def close_request(self, window):
-        if not self.state.dirty:
+        if not self.state.dirty and not self.state.annotation_dirty:
             return False
-        self.confirm("Discard unsaved personal notes?", "Cancel to save them from the File view.",
+        self.confirm("Discard unsaved changes?", "Cancel to keep editing your annotations or personal notes.",
                      "Discard and quit", window.destroy)
         return True
 

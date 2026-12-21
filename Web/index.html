@@ -13,10 +13,13 @@
 <link rel="stylesheet" href="gel.css">
 <link rel="stylesheet" href="trace.css">
 <link rel="stylesheet" href="lab.css">
+<link rel="stylesheet" href="sequence.css">
+<link rel="stylesheet" href="annotations.css">
+<link rel="stylesheet" href="structure.css">
 </head>
 <body>
 <header>
-  <div class="brand" title="soongGDE — SnapGene-style sequence viewer">
+  <div class="brand" title="soongGDE — Sequence viewer and annotation editor">
     <svg viewBox="0 0 40 40" width="20" height="20"><g fill="none" stroke-width="5" stroke-linecap="round"><path stroke="#2563eb" d="M31 30A15 15 0 1 1 30 9"/><path stroke="#60a5fa" d="M14 14A8.5 8.5 0 1 1 14 26"/><path stroke="#f59e0b" d="M35 17A15 15 0 0 1 35 22"/></g></svg>
     <span>soongGDE</span>
   </div>
@@ -104,7 +107,7 @@
   </div>
   <aside id="inspector">
     <div id="finder">
-      <div class="row"><h2>Annotations</h2><span id="total" class="badge"></span><button id="sort" class="bare" title="Sort by name"><i data-icon="sort"></i></button></div>
+      <div class="row"><h2>Annotations</h2><span id="total" class="badge"></span><button id="sort" class="bare" title="Sort by name"><i data-icon="sort"></i></button><button data-annotate="new" class="newFeature" aria-label="Add annotation" title="Add annotation"><i data-icon="plus"></i>Add</button></div>
       <select hidden id="typeChoice" aria-label="Filter by annotation type"></select>
       <label class="search"><i data-icon="search"></i><input autocomplete="off" type="search" id="filter" placeholder="Find a feature or type" aria-label="Find annotations"><kbd>⌘F</kbd></label>
       <div id="annotationPages" hidden>
@@ -115,6 +118,12 @@
     </div>
     <div id="list"></div>
     <div id="detail"></div>
+    <div id="annotationActions">
+      <button data-annotate="undo" title="Undo annotation change" aria-label="Undo annotation change"><i data-icon="undo"></i></button>
+      <button data-annotate="redo" title="Redo annotation change" aria-label="Redo annotation change"><i data-icon="redo"></i></button>
+      <button class="bare" data-annotate="import" title="Paste annotations from GFF3">Import</button>
+      <button class="bare" data-annotate="new" title="Add annotation"><i data-icon="plus"></i>Add</button>
+    </div>
   </aside>
 </main>
 <footer>
@@ -122,10 +131,26 @@
   <div id="selectionBar" hidden></div>
   <div class="grow"></div>
   <span id="hint">Drop files here to open</span>
-  <span class="safe"><i data-icon="lock"></i>Read-only</span>
+  <button class="bare" id="annotationStatus" aria-live="polite" hidden></button>
+  <span class="safe"><i data-icon="lock"></i>Source protected</span>
 </footer>
 <div id="contextMenu" class="menuPopup" hidden></div>
 <div id="toast" role="status" hidden></div>
+<dialog id="annotationDialog" aria-labelledby="annotationTitle">
+  <form id="annotationForm" novalidate>
+    <h2 id="annotationTitle"></h2>
+    <p class="muted" id="annotationContext"></p>
+    <div id="annotationFormBody"></div>
+    <p id="annotationError" class="warning" role="alert" hidden></p>
+    <div class="row" id="annotationButtons">
+      <button type="button" id="deleteAnnotation" class="bare">Delete</button>
+      <button type="button" id="revertAnnotation" class="bare">Revert</button>
+      <div class="grow"></div>
+      <button type="button" id="cancelAnnotation">Cancel</button>
+      <button type="submit" id="saveAnnotation" class="primary">Save annotation</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="options" aria-label="Display settings">
   <h2>Display settings</h2>
   <label>Appearance<select id="appearance"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
@@ -168,5 +193,10 @@
 <script src="trace.js"></script>
 <script src="controls.js"></script>
 <script src="snapgene.js"></script>
+<script src="sequence.js"></script>
+<script src="structure.js"></script>
+<script src="annotation-files.js"></script>
+<script src="annotations.js"></script>
+<script src="annotation-form.js"></script>
 <script src="app.js"></script>
 </body></html>

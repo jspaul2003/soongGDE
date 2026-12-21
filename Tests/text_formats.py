@@ -55,6 +55,26 @@ def main(tmp):
     assert [d['sequence'] for d in read(p)['members']]==['NnN','Nn'];docs.append(p)
     p=tmp/'wrapped.fq';p.write_text('@first\nNN\nnn\n+\n!!\n!!\n@second\nN\n+\n!\n')
     assert [d['sequence'] for d in read(p)['members']]==['NNnn','N'];docs.append(p)
+    p=tmp/'snapshot.gde'
+    segment=dict(kind='standard',color='#188f82',label='Colored',custom=True,start=4,end=2)
+    feature=dict(name='Saved <marker>',kind='marker',direction=1,hidden=False,comment='Stored note',
+                 segments=[segment],fields=[['label','Archived value']])
+    copy=dict(format='soongGDE annotations',version=1,source=digest('original'),title='Fictional record',
+              units='bp',circular=True,description='Plain text',sequence='NnNN',structure='(..)',features=[feature])
+    p.write_text(json.dumps({**copy,'id':'untrusted','name':'unknown','history':[{}],'note':'private'}))
+    actual=read(p);docs.append(p)
+    assert actual['name']==p.name and actual['id']==digest(p.read_text()) and actual['history']==[]
+    assert actual['kind']=='GDE' and actual['structure']=='(..)' and actual['recordTitle']==copy['title']
+    assert actual['recordDescription']=='Plain text' and actual['features']==[feature] and letters(actual)==digest('NnNN')
+    session=tmp/'session.gde'
+    session.write_text(json.dumps({**copy,'source':'session'}))
+    assert read(session)['features']==[feature]
+    for invalid in [dict(version=2),dict(source='../other'),dict(sequence='<br>'),dict(structure=')..('),
+                    dict(structure='(.)'),dict(circular=False),dict(units='bad'),dict(features=[{**feature,'fields':[['key']]}]),
+                    dict(features=[{**feature,'segments':[{**segment,'start':5}]}])]:
+        broken=tmp/'Invalid.gde'
+        broken.write_text(json.dumps({**copy,**invalid}))
+        assert invoke(broken).returncode==1,invalid
     for ext,fmt,v in [('aln','clustal','CLUSTAL W (1.83) multiple sequence alignment\n\nOne    NNN--\nTwo    N-NNN\n\nOne    NN\nTwo    NN\n'),('sto','stockholm','# STOCKHOLM 1.0\nOne NNN--\nTwo N-NNN\n\nOne NN\nTwo NN\n//\n')]:
         p=tmp/('stored.'+ext);p.write_text(v);docs.append(p)
         rows=read(p)['rows'];expected=AlignIO.read(p,fmt)

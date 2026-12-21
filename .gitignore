@@ -20,6 +20,9 @@ __pycache__/
 
 # Private workspaces and imported documents
 /Notes/
+/Annotations/
+*.gde
+*.gff3
 /Collections.json
 *.dna
 *.rna

@@ -1,0 +1,38 @@
+#structurePanel{margin-top:21px;font-variant-numeric:tabular-nums}
+#structurePanel button{font-size:12px}
+#structureEditor{max-width:820px;margin:11px 0 20px}
+#structureText{display:block;resize:vertical;width:100%;min-height:74px;border:1px solid var(--edge);border-radius:7px;padding:10px 12px;font:14px/1.6 var(--mono);overflow-wrap:anywhere}
+#structureText[aria-invalid=true]{border-color:var(--caution)}
+#structureEditor .row,#structureError{margin-top:10px}
+.structureBox{border:1px solid var(--edge);border-radius:10px;overflow:hidden}
+.structureControls{padding:11px 14px;background:var(--faint);min-height:54px}
+.structureControls:first-child{border-bottom:1px solid var(--edge)}
+.structureControls:last-child{border-top:1px solid var(--edge)}
+#structureRange{color:var(--dim);font-size:12px}
+#structurePosition{width:78px;border:1px solid var(--edge);border-radius:6px;text-align:right;padding:5px 8px;font:13px var(--mono);margin-left:4px}
+#structureSlider{flex:1;min-width:80px;cursor:pointer}
+#structureDetail{font-weight:600;color:var(--green)}
+#structurePlot{display:block;width:100%;height:clamp(165px,28vh,285px);cursor:crosshair}
+#structurePlot text{font:12px var(--mono);fill:var(--dim);text-anchor:middle}
+#structurePlot .structureAxis{stroke:var(--edge)}
+#structurePlot .structureCursor{stroke:var(--caution);stroke-dasharray:2 4}
+#structurePlot .structureArc{stroke:var(--green);stroke-width:1.6;fill:none;cursor:pointer;opacity:.76}
+#structurePlot .structureArc.partial{stroke-dasharray:4 4}
+#structurePlot.dense .structureArc:not(.chosen):not(:hover){stroke-width:1;opacity:.45}
+#structurePlot.dense .structurePoint:not(.chosen) circle{stroke-width:.5}
+#structurePlot .structureArc.chosen,#structurePlot .structureArc:hover{stroke:var(--caution);stroke-width:2.8;opacity:1}
+#structurePlot .structurePoint{cursor:pointer}
+#structurePlot .structurePoint circle{fill:var(--paper);stroke:var(--dim)}
+#structurePlot .paired circle{fill:var(--green);stroke:var(--green)}
+#structurePlot .chosen circle,#structurePlot .structurePoint:hover circle{fill:var(--caution);stroke:var(--paper);stroke-width:1.5}
+#structurePlot .chosen text{fill:var(--caution);font-weight:700}
+@media(max-width:630px){
+  #analysisContent .row.structureControls{gap:7px;padding:9px 10px}
+  #structureSlider{flex:0 0 100%;margin:3px 0;order:-1}
+  #structureDetail{font-size:12px}
+  #structureCount{flex-basis:100%}
+  #structureEditor .row .grow{display:none}
+  #structureSave{margin-left:auto}
+  #structurePlot{height:170px}
+  #structurePlot text{font-size:11px}
+}

@@ -12,8 +12,9 @@ const glyphs={
   lab:'M9 3h6v5l5 10a3 3 0 0 1-3 4H7a3 3 0 0 1-3-4l5-10V3ZM8 3h8M7 14h10',
   open:'M3 18V5h7l2 3h8v2M3 19l2.5-8H22l-2.5 8Z',
   export:'M5 11v9h14v-9M12 15V3M7 8l5-5 5 5',
-  down:'M5 9l7 7 7-7',map:'M12 2a10 10 0 1 0 10 10M12 2v5m5 5h5M7 12a5 5 0 1 0 5-5M16 3a10 10 0 0 1 5 5',
-  sequence:'M3 5h6m4 0h8M3 10h12m4 0h2M3 15h3m4 0h11M3 20h9m4 0h5',
+  down:'M5 9l7 7 7-7',
+  map:'M12 2a10 10 0 1 0 10 10M12 2v5m5 5h5M7 12a5 5 0 1 0 5-5M16 3a10 10 0 0 1 5 5',
+  sequence:'M3 6h18M3 10h18M3 15h10m4 0h4M3 19h7m4 0h7',
   features:'M3 4h12l5 4-5 4H3ZM21 15H9l-4 3 4 3h12Z',
   file:'M5 3h10l4 4v14H5ZM14 3v5h5M9 12h6M9 16h5',
   demo:'M3 6h6l3 2 3-2h6v13h-6l-3 2-3-2H3ZM12 8v13',
@@ -21,9 +22,19 @@ const glyphs={
   sort:'M3 6h12M3 11h8M3 16h5M17 9v11m-4-4 4 4 4-4',
   lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3',
   minus:'M5 12h14',plus:'M5 12h14M12 5v14',x:'M6 6l12 12M6 18 18 6',
-  label:'M3 4h9l9 9-8 8-10-10ZM8 8l.01.01',next:'M5 12h14m-5-5 5 5-5 5'
+  label:'M3 4h9l9 9-8 8-10-10ZM8 8l.01.01',next:'M5 12h14m-5-5 5 5-5 5',
+  sidebar:'M3 4h18v16H3ZM9 4v16',
+  inspector:'M3 4h18v16H3ZM15 4v16',
+  enzymes:'M6 6a2.5 2.5 0 1 0 0 .01M6 18a2.5 2.5 0 1 0 0 .01M8.2 7.4L20 17M8.2 16.6L20 7',
+  primers:'M4 9h14l-4-4M20 15H6l4 4',
+  plasmid:'M12 3a9 9 0 1 0 9 9a9 9 0 0 0-9-9ZM12 6.5a5.5 5.5 0 1 1-5.5 5.5',
+  linearDna:'M3 9h18M3 15h18M7 9v6M12 9v6M17 9v6',
+  rna:'M3 12c3-5 6 5 9 0s6 5 9 0',
+  protein:'M4 16c2-6 5-6 7 0s5 6 9-6',
+  orf:'M3 8h13l4 4-4 4H3Z',
+  minimap:'M3 7h18v10H3ZM7 7v10M15 7v10'
 };
-const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[k]}"/></svg>`;
+const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[k]||glyphs.file}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const isLinux=navigator.platform.startsWith('Linux');
 const shortcut=key=>(isLinux?'Ctrl+':'⌘')+key;
@@ -54,21 +65,25 @@ function openDoc(d){
 }
 function activate(d){
   $('toast').hidden=true;
-  if(doc)store.set(doc.id,{tab,selected,filter,typeFilter,linear,zoom,focusPos,labels,annotationPage});
+  if(doc){
+    const bag={tab,selected,filter,typeFilter,linear,zoom,focusPos,labels,annotationPage};
+    SnapGene.saveTabLayers(bag);
+    store.set(doc.id,bag);
+  }
   doc=d;
   const s=store.get(d.id)||{};
-  tab=s.tab||(d.sequence?'map':d.trace?'trace':countExtras(d)?'records':'file');selected=s.selected??null;filter=s.filter||'';linear=s.linear||false;zoom=s.zoom||1;labels=s.labels??true;focusPos=s.focusPos||0;
+  tab=s.tab||(d.sequence?'map':d.trace?'trace':countExtras(d)?'records':'file');
+  selected=s.selected??null;filter=s.filter||'';linear=s.linear||false;zoom=s.zoom||1;labels=s.labels??true;focusPos=s.focusPos||0;
   typeFilter=s.typeFilter||'';
+  SnapGene.restoreTabLayers(s);
   const types=[...new Set(d.features.map(a=>a.kind))].sort();
   if(!types.includes(typeFilter))typeFilter='';
   $('typeChoice').hidden=types.length<2;
   $('typeChoice').innerHTML='<option value="">All feature types</option>'+types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');
   $('typeChoice').value=typeFilter;
   $('filter').value=filter;
-  $('heading').innerHTML=`<span class="ellipsis" title="${esc(d.name)}">${esc(d.name)}</span><span class="badge">${esc(d.kind)}</span>`+pageSelector(d)+(d.virtual?'<span class="badge">Lab</span>':'')+(d===sample?'<span class="badge demo">Example</span>':'');
-  $('documents').hidden=docs.length<2;
-  $('documents').innerHTML=docs.map((f,i)=>`<div data-doc="${i}" class="${f===doc?'current':''}"><span class="ellipsis" title="${esc(f.name)}">${esc(f.name)}</span><button class="bare" data-close="${i}" aria-label="Close document"><i>${icon('x')}</i></button></div>`).join('');
-  $('documents').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  $('heading').innerHTML=`<span class="ellipsis" title="${esc(d.name)}">${esc(d.name)}</span><span class="badge">${esc(d.kind)}</span>`+pageSelector(d)+(d.virtual?'<span class="badge">Session</span>':'')+(d===sample?'<span class="badge demo">Example</span>':'');
+  SnapGene.renderTabBar();
   refreshList(s.annotationPage);detail();showTab(tab);
   if(d.warnings.length)toast(d.warnings[0],true);
 }
@@ -133,8 +148,10 @@ $('annotationPage').onchange=e=>changeAnnotationPage(+e.target.value);
 function detail(){
   const a=doc.features[selected];
   if(!a){
-    $('detail').innerHTML=doc===sample?'<h3>Explore the example</h3><p>Choose a colored region to inspect it. Open your own .dna file with '+shortcut('O')+' or drop it into the window.</p>':
-      '<h3>Annotation details</h3><p>Select a feature to view its coordinates and qualifiers.</p>'+(doc.warnings.length?'<button class="bare notice" data-goto="file">View file notices</button>':'');
+    $('detail').innerHTML=doc===sample?'<h3>Explore the example</h3><p>Choose a feature on the map, open your own .dna/.gb/.fa files with '+shortcut('O')+', or try the built-in plasmid with real restriction sites and primers.</p><div class="links"><button id="detailOpenPlasmid"><i>'+icon('plasmid')+'</i>Open pSG-GFP.dna</button></div>':
+      '<h3>Annotation details</h3><p>Select a feature, enzyme site, or primer to inspect its properties.</p>'+(doc.warnings.length?'<button class="bare notice" data-goto="file">View file notices</button>':'');
+    if($('detailOpenPlasmid'))$('detailOpenPlasmid').onclick=()=>SnapGene.openDemoPlasmid();
+    SnapGene.updateSelectionBar();
     return;
   }
   const extra=a.segments.map((s,i)=>['Segment '+(i+1),posLabel(s)+(s.label?' · '+s.label:'')+(s.kind!=='standard'?' · '+s.kind:'')+(s.color?' · '+s.color:'')]);
@@ -144,18 +161,21 @@ function detail(){
     <p>${esc(a.kind)} ${arrow(a)} · ${a.segments.length?fmt(a.segments.filter(s=>s.kind!=='gap').reduce((t,s)=>t+span(s,doc.sequence.length),0))+' '+unit(doc):'Stored location only'}</p>
     <div class="links"><button data-goto="map"><i>${icon('map')}</i>Map</button><button data-goto="sequence"><i>${icon('sequence')}</i>Sequence</button></div>${fields([...extra,...a.fields])}`;
   $('detail').scrollTop=0;
+  SnapGene.updateSelectionBar();
 }
 function status(){
   const values=[doc.kind];
   if(!doc.sequence)values.push(fmt(countExtras(doc))+' saved records');
   if(doc.sequence)values.push(doc.circular?'Circular':'Linear view',fmt(doc.sequence.length)+' '+unit(doc),fmt(doc.features.length)+' features');
-  if(doc.virtual)values.push('Lab product');
+  if(doc.virtual)values.push('Session product');
   else if(doc!==sample)values.push(fmt(doc.size)+' bytes');
   if(selected!==null)values.push(short(doc.features[selected].name,22));
   $('status').innerHTML=values.map(v=>'<span>'+esc(v)+'</span>').join('');
+  SnapGene.updateSelectionBar();
 }
 function choose(i){
   selected=i;focusPos=doc.features[i]?.segments.find(s=>s.kind!=='gap')?.start||0;
+  SnapGene.layers.selectedEnzyme=null;SnapGene.layers.selectedPrimer=null;
   if(i!==null&&!pageAnnotations().includes(i)){
     changeAnnotationPage(Math.floor(visible.indexOf(i)/annotationsPerPage));
   }
@@ -173,26 +193,42 @@ function choose(i){
 }
 function showTab(key){
   if(!Array.from(document.querySelectorAll('[data-tab]')).some(b=>b.dataset.tab===key))return;
-  const needsSequence=k=>['map','sequence','features','analyze'].includes(k);
+  const needsSequence=k=>['map','sequence','enzymes','features','analyze'].includes(k);
   if(!doc.sequence&&needsSequence(key))return;
-  document.querySelector('main').classList.toggle('full',['records','library','trace','gel','compare','analyze','lab'].includes(key)||!doc.sequence);
+  document.querySelector('main').classList.toggle('full',['records','library','trace','gel','compare','analyze','lab','enzymes','primers'].includes(key)||!doc.sequence);
   tab=key;
   for(const b of document.querySelectorAll('[data-tab]')){
     b.classList.toggle('active',b.dataset.tab===key);
     if(b.dataset.tab===key)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
     b.disabled=!doc.sequence&&needsSequence(b.dataset.tab);
   }
-  document.querySelector('nav .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
-  const box=$('surface');box.className=tab;box.onscroll=null;box.innerHTML='';box.scrollTop=box.scrollLeft=0;
+  document.querySelector('#viewTabs .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  const box=$('surface');box.className=tab;box.onscroll=null;box.onclick=null;box.innerHTML='';box.scrollTop=box.scrollLeft=0;
   status();
+  SnapGene.renderSideToolbar();
   if(tab==='map'){
-    $('tools').innerHTML=`<h2>${linear||!doc.circular?'Linear':'Circular'} map</h2><div class="grow"></div>
+    const hasDna=doc.sequence&&doc.kind!=='Protein'&&doc.kind!=='GenPept'&&doc.units!=='aa'&&doc.kind!=='RNA';
+    $('tools').innerHTML=`<h2>${linear||!doc.circular?'Linear':'Circular'} map</h2>
+      ${hasDna?`<select id="enzymeSetSelect" aria-label="Restriction enzyme set" title="Displayed restriction enzymes">
+        <option value="unique">Unique cutters</option>
+        <option value="unique6">Unique 6+ cutters</option>
+        <option value="common">1–2 cutters</option>
+        <option value="all">All built-in enzymes</option>
+        <option value="none">No enzymes</option>
+      </select>`:''}
+      <div class="grow"></div>
       ${doc.circular?`<button id="layout" title="Switch layout">${linear?'Circular':'Linear'} view</button>`:''}
       <button id="labels" class="${labels?'on':''}" title="Toggle labels"><i>${icon('label')}</i><span class="hideCompact">Labels</span></button>
       <div class="group"><button id="less" title="Zoom out"><i>${icon('minus')}</i></button><button id="fit" class="zoom" title="Fit map">${zoom*100}%</button><button id="more" title="Zoom in"><i>${icon('plus')}</i></button></div>`;
+    if($('enzymeSetSelect')){
+      $('enzymeSetSelect').value=SnapGene.layers.enzymeSet;
+      $('enzymeSetSelect').onchange=e=>{SnapGene.layers.enzymeSet=e.target.value;SnapGene.layers.showEnzymes=e.target.value!=='none';SnapGene.renderSideToolbar();renderMap()};
+    }
     renderMap();
   }else if(tab==='sequence'){sequenceView()}
+  else if(tab==='enzymes'){SnapGene.enzymesView()}
   else if(tab==='features'){featureTable()}
+  else if(tab==='primers'){SnapGene.primersView()}
   else if(tab==='file'){fileView()}
   else if(tab==='records'){recordsView()}
   else if(tab==='analyze'){analyzeView()}
@@ -204,13 +240,15 @@ function showTab(key){
 }
 function renderMap(){
   const box=$('surface');
-  box.innerHTML=drawMap(doc,visible,selected,labels,linear);
+  box.innerHTML=drawMap(doc,visible,selected,labels,linear,SnapGene.mapOptions());
   $('drawing').style.width=$('drawing').style.height=zoom*100+'%';
   $('drawing').style.margin=zoom<1?'auto':'0';
-  $('fit').textContent=zoom*100+'%';$('less').disabled=zoom<=.5;$('more').disabled=zoom>=5;
+  if($('fit'))$('fit').textContent=zoom*100+'%';
+  if($('less'))$('less').disabled=zoom<=.5;
+  if($('more'))$('more').disabled=zoom>=5;
 }
 function setZoom(next){
-  const b=$('surface'),x=(b.scrollLeft+b.clientWidth/2)/b.scrollWidth,y=(b.scrollTop+b.clientHeight/2)/b.scrollHeight;
+  const b=$('surface'),x=(b.scrollLeft+b.clientWidth/2)/Math.max(1,b.scrollWidth),y=(b.scrollTop+b.clientHeight/2)/Math.max(1,b.scrollHeight);
   zoom=Math.min(5,Math.max(.5,next));renderMap();
   b.scrollLeft=x*b.scrollWidth-b.clientWidth/2;b.scrollTop=y*b.scrollHeight-b.clientHeight/2;
 }
@@ -218,74 +256,26 @@ function featureTable(){
   const range=visible.length>annotationsPerPage?$('annotationPage').selectedOptions[0].textContent+' of ':'';
   $('tools').innerHTML='<h2>Features</h2><span class="badge">'+range+fmt(visible.length)+'</span><div class="grow"></div><button data-save="tsv" title="Export all matching annotations">Export table</button>';
   $('surface').scrollTop=0;
-  $('surface').innerHTML='<table><thead><tr><th>Name</th><th>Type</th><th>Range</th><th>Direction</th></tr></thead><tbody>'+pageAnnotations().map(i=>{
+  $('surface').innerHTML='<table><thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Range</th><th>Direction</th></tr></thead><tbody>'+pageAnnotations().map(i=>{
     const a=doc.features[i];
-    return `<tr data-feature="${i}" class="${selected===i?'activeRow':''}"><td>${dot(i)}${esc(a.name)}</td><td class="type">${esc(a.kind)}</td><td>${esc(coordinates(a))}</td><td>${arrow(a)||'—'}</td></tr>`
+    const sz=a.segments.filter(s=>s.kind!=='gap').reduce((t,s)=>t+span(s,doc.sequence.length),0);
+    return `<tr data-feature="${i}" class="${selected===i?'activeRow':''}"><td>${dot(i)}${esc(a.name)}</td><td class="type">${esc(a.kind)}</td><td>${sz?fmt(sz)+' '+unit(doc):'—'}</td><td>${esc(coordinates(a))}</td><td>${arrow(a)||'—'}</td></tr>`
   }).join('')+'</tbody></table>'+(!visible.length?'<div class="blank">No matching features.</div>':'');
   $('surface').querySelector('.activeRow')?.scrollIntoView({block:'center'});
 }
-let perLine=50, intervals=[], request=0, matchStart=-1, matchText='';
-function nextMatch(){
-  const word=$('findText').value.trim().toUpperCase();
-  if(!word){$('findText').focus();return}
-  const text=doc.sequence.toUpperCase();
-  let start=text.indexOf(word,word===matchText?matchStart+1:0);
-  if(start<0&&word===matchText)start=text.indexOf(word);
-  if(start<0){matchStart=-1; matchText='';renderRows();toast('Text not found in the stored sequence.');return}
-  matchStart=start;matchText=word;jumpTo(start+1,true);
-}
-function sequenceView(){
-  matchStart=-1;matchText='';
-  const box=$('surface'),n=doc.sequence.length;
-  $('tools').innerHTML=`<h2 class="hideCompact">Sequence</h2><div class="grow"></div><input id="findText" type="search" maxlength="500" placeholder="Find text" aria-label="Find text in stored sequence"><button id="findNext" title="Find next">Next</button><label for="position">Position</label><input id="position" value="${focusPos||1}" inputmode="numeric"><button id="go" class="primary">Go</button>`;
-  const groupWidth=(prefs.letters*.61+.55)*(prefs.group+1);
-  perLine=Math.min(120,Math.max(prefs.group,Math.floor((box.clientWidth-110)/groupWidth)*prefs.group));
-  intervals=visible.flatMap(i=>doc.features[i].segments.filter(s=>s.kind!=='gap').flatMap(s=>bounds(s,n).map(([l,r])=>[l,r,i]))).sort((a,b)=>a[0]-b[0]);
-  box.innerHTML='<div id="sequenceRows" style="height:'+Math.ceil(n/perLine)*37+'px"></div>';
-  box.onscroll=()=>{cancelAnimationFrame(request);request=requestAnimationFrame(renderRows)};
-  if(focusPos)jumpTo(focusPos);
-  renderRows();
-}
-function jumpTo(p,keepMatch=false){
-  if(!keepMatch){matchStart=-1;matchText=''}
-  if(!Number.isInteger(p)||p<1||p>doc.sequence.length){toast('Enter a position from 1 to '+fmt(doc.sequence.length)+'.',true);return}
-  focusPos=p;$('position').value=p;
-  const box=$('surface');box.scrollTop=Math.max(0,Math.floor((p-1)/perLine)*37-box.clientHeight/2+19);
-  renderRows();
-}
-function renderRows(){
-  if(tab!=='sequence')return;
-  const box=$('surface'),n=doc.sequence.length,from=Math.max(0,Math.floor(box.scrollTop/37)-4),to=Math.min(Math.ceil(n/perLine),from+Math.ceil(box.clientHeight/37)+10);
-  const active=intervals.filter(([l,r])=>l<to*perLine&&r>from*perLine);
-  let html='';
-  for(let row=from;row<to;row++){
-    const begin=row*perLine,end=Math.min(n,begin+perLine);
-    let letters='',previous='',endTag='';
-    for(let j=begin;j<end;j++){
-      const pos=j+1,match=active.find(([l,r])=>l<=j&&j<r),chosen=included(doc.features[selected],pos);
-      const found=matchStart>=0&&j>=matchStart&&j<matchStart+matchText.length;
-      const id=chosen?selected:match?.[2],style=(id??'-')+'_'+(pos===focusPos)+'_'+found;
-      if(style!==previous||j%prefs.group===0){
-        letters+=endTag+(j>begin&&j%prefs.group===0?' ':'');
-        const tag=chosen?'mark':'span';
-        letters+=`<${tag} class="${found?'match ':''}${pos===focusPos?'spot ':''}${id!=null?'under':''}"${id!=null?' data-feature="'+id+'" style="--c:'+tint(id)+'" title="'+esc(short(doc.features[id].name,120))+'"':''}>`;
-        endTag='</'+tag+'>';previous=style;
-      }
-      letters+=doc.sequence[j];
-    }
-    html+=`<div class="seqRow" style="top:${row*37}px"><span class="seqPos">${fmt(begin+1)}</span><span class="letters">${letters+endTag}</span></div>`;
-  }
-  $('sequenceRows').innerHTML=html;
-}
+function nextMatch(){SnapGene.sequenceFind(1)}
+function sequenceView(){SnapGene.sequenceView()}
+function jumpTo(p,keepMatch=false){SnapGene.jumpToPosition(p,keepMatch)}
+function renderRows(){SnapGene.renderSequenceRows()}
 function fileFields(){
   return [['File',doc.name],['Content',doc.kind],...(doc===sample?[]:[['Bytes',fmt(doc.size)],['SHA-256',doc.id]]),
     ...(doc.versions.length?[['Header words',doc.versions.join(' · ')]]:[]),...(doc.flags!=null&&doc!==sample?[['Sequence flags','0x'+doc.flags.toString(16).padStart(2,'0')]]:[]),...doc.metadata];
 }
 function fileView(){
-  $('tools').innerHTML='<h2>File details</h2><div class="grow"></div><button data-save="json">Export structure</button>';
+  $('tools').innerHTML='<h2>Description & File Details</h2><div class="grow"></div><button data-save="json">Export structure</button>';
   $('surface').innerHTML=doc.warnings.map(w=>'<div class="warning">'+esc(w)+'</div>').join('')+
     (doc.rows?.length?'<h2>Saved alignment rows</h2><p class="muted">Displayed as stored. Scroll horizontally to read each row.</p><div class="stored">'+doc.rows.map(r=>`<div><b title="${esc(r.title)}">#${r.group} · ${esc(short(r.title,20))} ${r.same===false?'△':''}</b><code>${esc(r.letters)}</code></div>`).join('')+'</div>':'')+
-    (doc!==sample&&!doc.virtual?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this device"></textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:doc.virtual?'<p class="muted">Virtual Lab products keep no personal note.</p>':'')+
+    (doc!==sample&&!doc.virtual?`<h2>Personal note</h2><textarea id="note" maxlength="65000" rows="3" placeholder="Stored separately on this device"></textarea><div class="row"><span class="muted" id="saved">${doc.dirty?'Unsaved changes':'Saved separately by file content'}</span><div class="grow"></div><button id="saveNote">Save note</button></div>`:doc.virtual?'<p class="muted">Session-only virtual tabs keep no personal note on disk.</p>':'')+
     '<h2>Document metadata</h2>'+fileDetails()+
     (doc.packets.length?`<h2>Packet directory</h2><p class="muted">Offsets start at zero. Sizes exclude the five-byte packet header.</p><br><table><thead><tr><th>Offset</th><th>Type</th><th>Contents</th><th>Bytes</th></tr></thead><tbody>`+
     doc.packets.map(p=>`<tr><td>${fmt(p.offset)}</td><td>${p.code}</td><td>${esc(p.label)}</td><td>${fmt(p.size)}</td></tr>`).join('')+'</tbody></table>':'');
@@ -294,7 +284,7 @@ function fileView(){
   if(editor)editor.value=doc.note??'';
 }
 function exportText(ext){
-  if(ext==='svg')return '<?xml version="1.0" encoding="UTF-8"?>\n'+drawMap(doc,visible,selected,labels,linear);
+  if(ext==='svg')return '<?xml version="1.0" encoding="UTF-8"?>\n'+drawMap(doc,visible,selected,labels,linear,SnapGene.mapOptions());
   if(ext==='tsv'){
     const clean=s=>String(s).replace(/[\r\n\t]/g,' ').replace(/^(\s*[+=@-])/,"'$1");
     return [['Feature','Type','Direction','Segment','Start','End','Segment kind','Source color','Segment name'],...visible.flatMap(i=>{
@@ -320,6 +310,7 @@ function receive(action,data){
     case 'collections':
       savedGroups=data;pendingShelf.clear();
       if(tab==='library'){if($('groupTitle'))$('groupTitle').value='';renderLibrary()}
+      SnapGene.renderProjectSidebar();
       break;
     case 'tab':showTab(data);break;
     case 'example':openDoc(sample);break;
@@ -334,14 +325,18 @@ function receive(action,data){
       if(!savedDoc||savedDoc.sending!==data.request)break;
       savedDoc.dirty=false;
       savedDoc.sending=null;
+      SnapGene.renderTabBar();
       if(savedDoc===doc&&$('saved'))$('saved').textContent='Saved on this device';
       break;
     }
     case 'find':{
       if(tab==='analyze')showTab('features');
       if(tab==='compare'&&$('compareSearch')){$('compareSearch').focus();$('compareSearch').select();break}
+      if(tab==='enzymes'&&$('enzSearch')){$('enzSearch').focus();$('enzSearch').select();break}
+      if(tab==='primers'&&$('primerSearch')){$('primerSearch').focus();$('primerSearch').select();break}
       if(['gel','trace','compare','lab'].includes(tab))showTab('records');
       if(!doc.sequence&&tab==='file')showTab('records');
+      if(['map','sequence','features'].includes(tab))SnapGene.setInspectorOpen(true);
       const field=$('libraryQuery')||$('recordQuery')||$('filter');field.focus();field.select();break;
     }
   }
@@ -357,13 +352,14 @@ document.addEventListener('input',e=>{
   doc.sending=null;
   doc.note=e.target.value;
   doc.dirty=true;
+  SnapGene.renderTabBar();
   $('saved').textContent='Unsaved changes';
 });
 document.addEventListener('keydown',e=>{
-  if($('options').open)return;
+  if($('options').open||$('newSeqDialog')?.open)return;
   if(e.key==='Escape'){
     if(!$('menu').hidden)$('menu').hidden=true;
-    else if(e.target.id!=='filter'&&e.target.id!=='note')choose(null)
+    else if(e.target.id!=='filter'&&e.target.id!=='note'){choose(null);SnapGene.clearRangeSelection()}
   }
   if(e.key==='Enter'&&e.target.id==='findText')nextMatch();
   if(e.key==='Enter'&&e.target.id==='position')jumpTo(Number(e.target.value.replaceAll(',','')));
@@ -391,7 +387,7 @@ document.addEventListener('click',e=>{
     case 'clear':choose(null);break;
     case 'sort':alpha=!alpha;el.title=alpha?'Sort by position':'Sort by name';refreshList();if(tab==='features')featureTable();break;
     case 'layout':linear=!linear;showTab('map');break;
-    case 'labels':labels=!labels;el.classList.toggle('on',labels);renderMap();break;
+    case 'labels':labels=!labels;el.classList.toggle('on',labels);SnapGene.renderSideToolbar();renderMap();break;
     case 'more':setZoom(zoom+.25);break;
     case 'less':setZoom(zoom-.25);break;
     case 'fit':setZoom(1);break;
@@ -402,7 +398,8 @@ document.addEventListener('click',e=>{
 });
 let resizeTimer;
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{
-  document.querySelector('nav .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
-  if(tab==='sequence'){focusPos=Math.min(doc.sequence.length,Math.floor($('surface').scrollTop/37)*perLine+1);sequenceView()}
+  document.querySelector('#viewTabs .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(tab==='sequence')sequenceView();
 },100)});
+SnapGene.bindEvents();
 openDoc(sample);native('ready');

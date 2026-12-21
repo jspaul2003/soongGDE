@@ -49,7 +49,12 @@ class Viewer(Gtk.Application):
             action = Gio.SimpleAction.new("key-" + key.replace("_", "-"), None)
             action.connect("activate", lambda *_, args=command: self.shortcut(*args))
             self.add_action(action)
-            self.set_accels_for_action("app." + action.get_name(), ["<Control>" + key])
+            accels = ["<Control>" + key]
+            if key == "Page_Up":
+                accels.extend(["<Control><Shift>Tab", "<Control>ISO_Left_Tab"])
+            elif key == "Page_Down":
+                accels.append("<Control>Tab")
+            self.set_accels_for_action("app." + action.get_name(), accels)
 
     def shortcut(self, action, data=""):
         if self.window and action == "quit":

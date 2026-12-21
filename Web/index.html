@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>soongGDE</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="snapgene.css">
 <link rel="stylesheet" href="history.css">
 <link rel="stylesheet" href="analyze.css">
 <link rel="stylesheet" href="compare.css">
@@ -15,34 +16,93 @@
 </head>
 <body>
 <header>
-  <div class="brand"><svg viewBox="0 0 40 40" width="34" height="34"><g fill="none" stroke-width="5" stroke-linecap="round"><path stroke="#08786e" d="M31 30A15 15 0 1 1 30 9"/><path stroke="#37b7a0" d="M14 14A8.5 8.5 0 1 1 14 26"/><path stroke="#ef9353" d="M35 17A15 15 0 0 1 35 22"/></g></svg>soongGDE</div>
+  <div class="brand" title="soongGDE — SnapGene-style sequence viewer">
+    <svg viewBox="0 0 40 40" width="20" height="20"><g fill="none" stroke-width="5" stroke-linecap="round"><path stroke="#2563eb" d="M31 30A15 15 0 1 1 30 9"/><path stroke="#60a5fa" d="M14 14A8.5 8.5 0 1 1 14 26"/><path stroke="#f59e0b" d="M35 17A15 15 0 0 1 35 22"/></g></svg>
+    <span>soongGDE</span>
+  </div>
+  <div id="menubar" role="menubar" aria-label="Application menu">
+    <div class="menuWrap"><button class="menuTrigger" data-menu="file" aria-haspopup="true" aria-expanded="false">File</button><div class="menuPopup" data-popup="file" hidden></div></div>
+    <div class="menuWrap"><button class="menuTrigger" data-menu="edit" aria-haspopup="true" aria-expanded="false">Edit</button><div class="menuPopup" data-popup="edit" hidden></div></div>
+    <div class="menuWrap"><button class="menuTrigger" data-menu="view" aria-haspopup="true" aria-expanded="false">View</button><div class="menuPopup" data-popup="view" hidden></div></div>
+    <div class="menuWrap"><button class="menuTrigger" data-menu="enzymes" aria-haspopup="true" aria-expanded="false">Enzymes</button><div class="menuPopup" data-popup="enzymes" hidden></div></div>
+    <div class="menuWrap"><button class="menuTrigger" data-menu="features" aria-haspopup="true" aria-expanded="false">Features</button><div class="menuPopup" data-popup="features" hidden></div></div>
+    <div class="menuWrap"><button class="menuTrigger" data-menu="primers" aria-haspopup="true" aria-expanded="false">Primers</button><div class="menuPopup" data-popup="primers" hidden></div></div>
+    <div class="menuWrap"><button class="menuTrigger" data-menu="actions" aria-haspopup="true" aria-expanded="false">Actions</button><div class="menuPopup" data-popup="actions" hidden></div></div>
+    <div class="menuWrap"><button class="menuTrigger" data-menu="tools" aria-haspopup="true" aria-expanded="false">Tools</button><div class="menuPopup" data-popup="tools" hidden></div></div>
+  </div>
   <div id="heading"></div>
-  <button id="themeButton" class="bare" aria-label="Dark mode" aria-pressed="false"><i data-icon="moon"></i><i data-icon="sun"></i></button>
-  <button id="optionsButton" class="bare" title="Display settings (⌘,)" aria-label="Display settings"><i data-icon="options"></i></button>
-  <button id="open" aria-label="Open files" class="primary" title="Open files (⌘O)"><i data-icon="open"></i>Open files</button>
-  <div class="relative"><button id="export" aria-label="Export" title="Export (⌘E)"><i data-icon="export"></i>Export<i data-icon="down"></i></button><div id="menu" hidden></div></div>
+  <div class="headerActions">
+    <button id="toggleFiles" class="bare" title="Toggle files panel" aria-label="Toggle files panel" aria-pressed="false"><i data-icon="sidebar"></i></button>
+    <button id="toggleInspector" class="bare" title="Toggle annotations inspector" aria-label="Toggle annotations inspector" aria-pressed="true"><i data-icon="inspector"></i></button>
+    <span class="vsep" aria-hidden="true"></span>
+    <button id="open" aria-label="Open files" class="primary" title="Open files (⌘O)"><i data-icon="open"></i><span>Open</span></button>
+    <button id="newSeqBtn" title="New sequence tab (⌘N)" aria-label="New sequence"><i data-icon="plus"></i><span class="hideCompact">New</span></button>
+    <div class="relative"><button id="export" aria-label="Export" title="Export (⌘E)"><i data-icon="export"></i><span class="hideCompact">Export</span><i data-icon="down"></i></button><div id="menu" hidden></div></div>
+    <span class="vsep" aria-hidden="true"></span>
+    <button id="themeButton" class="bare" aria-label="Dark mode" aria-pressed="false"><i data-icon="moon"></i><i data-icon="sun"></i></button>
+    <button id="optionsButton" class="bare" title="Display settings (⌘,)" aria-label="Display settings"><i data-icon="options"></i></button>
+  </div>
 </header>
-<div id="documents" hidden></div>
+<div id="tabBar">
+  <div id="documents" role="tablist" aria-label="Open files"></div>
+  <div class="tabBarActions">
+    <button id="tabAdd" class="bare" title="Open files (⌘O)" aria-label="Open files"><i data-icon="plus"></i></button>
+    <div class="relative">
+      <button id="tabListBtn" class="bare" title="All open tabs & samples" aria-label="Open tabs menu" aria-haspopup="true" aria-expanded="false"><i data-icon="down"></i></button>
+      <div id="tabListMenu" class="menuPopup alignRight" hidden></div>
+    </div>
+  </div>
+</div>
 <main>
-  <nav aria-label="Views">
-    <button data-tab="map" title="Map (⌘1)"><i data-icon="map"></i>Map</button>
-    <button data-tab="sequence" title="Sequence (⌘2)"><i data-icon="sequence"></i>Sequence</button>
-    <button data-tab="features" title="Features (⌘3)"><i data-icon="features"></i>Features</button>
-    <button data-tab="analyze" title="Analyze (⌘7)"><i data-icon="analyze"></i>Analyze</button>
-    <button data-tab="compare" title="Compare (⌘8)"><i data-icon="compare"></i>Compare</button>
-    <button data-tab="gel" title="Gel (⌘9)"><i data-icon="gel"></i>Gel</button>
-    <button data-tab="trace" title="Chromatogram (⌘0)"><i data-icon="trace"></i>Trace</button>
-    <button data-tab="lab" title="Molecular lab"><i data-icon="lab"></i>Lab</button>
-    <button data-tab="file" title="File details (⌘4)"><i data-icon="file"></i>File</button>
-    <button data-tab="records" title="Saved records (⌘5)"><i data-icon="records"></i>Records</button>
-    <button data-tab="library" title="Library (⌘6)"><i data-icon="library"></i>Library</button>
-    <button id="example" title="Show example"><i data-icon="demo"></i>Example</button>
-  </nav>
+  <section id="projectSidebar" aria-label="Open files and collections" hidden>
+    <div class="sideHead">
+      <h3>Files</h3>
+      <button id="projectOpen" class="bare" title="Open files (⌘O)" aria-label="Open files"><i data-icon="open"></i></button>
+      <button id="projectNew" class="bare" title="New sequence" aria-label="New sequence"><i data-icon="plus"></i></button>
+      <button id="projectClose" class="bare" title="Hide files panel" aria-label="Hide files panel"><i data-icon="x"></i></button>
+    </div>
+    <div class="sideSearch">
+      <label class="search"><i data-icon="search"></i><input autocomplete="off" type="search" id="projectFilter" placeholder="Filter open files" aria-label="Filter open files"></label>
+    </div>
+    <div id="projectList"></div>
+    <div class="sideSection">
+      <div class="sideSubhead"><span>Quick Samples</span></div>
+      <div class="sideQuick">
+        <button id="openPlasmidDemo" class="sideLink"><i data-icon="plasmid"></i><span>pSG-GFP.dna (Plasmid)</span></button>
+        <button id="example" class="sideLink" title="Show example"><i data-icon="demo"></i><span>Atlas 01.dna (Example)</span></button>
+      </div>
+    </div>
+    <div class="sideSection" id="projectCollectionsWrap">
+      <div class="sideSubhead"><span>Collections</span></div>
+      <div id="projectCollections"></div>
+    </div>
+  </section>
+  <div id="sideToolbar" role="toolbar" aria-label="Display layers" hidden></div>
   <div id="workspace">
     <div id="tools"></div>
     <section id="surface"></section>
+    <nav id="viewTabs" aria-label="Views">
+      <div class="tabGroup primaryViews">
+        <button data-tab="map" title="Map (⌘1)"><i data-icon="map"></i><span>Map</span></button>
+        <button data-tab="sequence" title="Sequence (⌘2)"><i data-icon="sequence"></i><span>Sequence</span></button>
+        <button data-tab="enzymes" title="Enzymes"><i data-icon="enzymes"></i><span>Enzymes</span></button>
+        <button data-tab="features" title="Features (⌘3)"><i data-icon="features"></i><span>Features</span></button>
+        <button data-tab="primers" title="Primers"><i data-icon="primers"></i><span>Primers</span></button>
+        <button data-tab="records" title="History & saved records (⌘5)"><i data-icon="records"></i><span>History</span></button>
+        <button data-tab="file" title="Description & file details (⌘4)"><i data-icon="file"></i><span>Description</span></button>
+      </div>
+      <span class="tabDivider" aria-hidden="true"></span>
+      <div class="tabGroup secondaryViews">
+        <button data-tab="analyze" title="Analyze (⌘7)"><i data-icon="analyze"></i><span>Analyze</span></button>
+        <button data-tab="compare" title="Compare & align (⌘8)"><i data-icon="compare"></i><span>Compare</span></button>
+        <button data-tab="gel" title="Gel (⌘9)"><i data-icon="gel"></i><span>Gel</span></button>
+        <button data-tab="trace" title="Chromatogram (⌘0)"><i data-icon="trace"></i><span>Trace</span></button>
+        <button data-tab="lab" title="Cloning & molecular lab"><i data-icon="lab"></i><span>Lab</span></button>
+        <button data-tab="library" title="Library & collections (⌘6)"><i data-icon="library"></i><span>Library</span></button>
+      </div>
+    </nav>
   </div>
-  <aside>
+  <aside id="inspector">
     <div id="finder">
       <div class="row"><h2>Annotations</h2><span id="total" class="badge"></span><button id="sort" class="bare" title="Sort by name"><i data-icon="sort"></i></button></div>
       <select hidden id="typeChoice" aria-label="Filter by annotation type"></select>
@@ -57,17 +117,44 @@
     <div id="detail"></div>
   </aside>
 </main>
-<footer><div id="status"></div><div class="grow"></div><span id="hint">Drop files here to open</span><span class="safe"><i data-icon="lock"></i>Read-only</span></footer>
+<footer>
+  <div id="status"></div>
+  <div id="selectionBar" hidden></div>
+  <div class="grow"></div>
+  <span id="hint">Drop files here to open</span>
+  <span class="safe"><i data-icon="lock"></i>Read-only</span>
+</footer>
+<div id="contextMenu" class="menuPopup" hidden></div>
 <div id="toast" role="status" hidden></div>
 <dialog id="options" aria-label="Display settings">
   <h2>Display settings</h2>
   <label>Appearance<select id="appearance"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-  <label>Annotation colors<select id="palette"><option value="arc">soongGDE palette</option><option value="source">Stored colors when available</option></select></label>
+  <label>Annotation colors<select id="palette"><option value="arc">SnapGene palette</option><option value="source">Stored colors when available</option></select></label>
   <label><input type="checkbox" id="hiddenFeatures">Include features marked hidden in the file</label>
   <label>Sequence text size<select id="letterSize"><option value="12">12 px</option><option value="14">14 px</option><option value="16">16 px</option><option value="18">18 px</option></select></label>
   <label>Letters per group<select id="groupSize"><option>5</option><option>10</option><option>20</option></select></label>
   <p class="muted">These preferences apply to all open documents and are saved on this device.</p>
   <div class="row"><button class="bare" id="resetPrefs">Defaults</button><div class="grow"></div><button id="cancelPrefs">Cancel</button><button class="primary" id="savePrefs">Apply</button></div>
+</dialog>
+<dialog id="newSeqDialog" aria-label="New sequence">
+  <h2>New Sequence File</h2>
+  <label>File name<input id="newSeqName" type="text" placeholder="Untitled.dna" value="Untitled.dna" maxlength="120"></label>
+  <div class="dialogGrid">
+    <label>Type<select id="newSeqKind"><option value="DNA">DNA</option><option value="RNA">RNA</option><option value="Protein">Protein</option></select></label>
+    <label>Topology<select id="newSeqTopo"><option value="circular">Circular</option><option value="linear">Linear</option></select></label>
+  </div>
+  <label class="stackLabel">Sequence (FASTA header or raw bases/residues)
+    <textarea id="newSeqText" rows="6" spellcheck="false" placeholder="Paste DNA, RNA, or protein sequence (e.g. ATGCGAATTC...)"></textarea>
+  </label>
+  <label><input type="checkbox" id="newSeqAutoFeatures" checked>Auto-detect ORFs and common promoter/polyA motifs</label>
+  <p id="newSeqError" class="warning" hidden></p>
+  <p class="muted">Creates an in-memory session tab without modifying files on disk.</p>
+  <div class="row">
+    <button class="bare" id="newSeqDemoBtn" type="button">Load pSG-GFP Plasmid</button>
+    <div class="grow"></div>
+    <button id="cancelNewSeq" type="button">Cancel</button>
+    <button class="primary" id="createNewSeq" type="button">Create Tab</button>
+  </div>
 </dialog>
 <script src="drawing.js"></script>
 <script src="history.js"></script>
@@ -80,5 +167,6 @@
 <script src="gel.js"></script>
 <script src="trace.js"></script>
 <script src="controls.js"></script>
+<script src="snapgene.js"></script>
 <script src="app.js"></script>
 </body></html>

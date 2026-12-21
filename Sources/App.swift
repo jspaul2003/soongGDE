@@ -145,6 +145,8 @@ final class FileView: WKWebView {
         for (i,name) in names.enumerated() {
             add(views,name,#selector(changeView(_:)),String((i+1)%10),self)
         }
+        add(views,"Enzymes",#selector(changeView(_:)),"",self)
+        add(views,"Primers",#selector(changeView(_:)),"",self)
         add(views,"Lab",#selector(changeView(_:)),"",self)
         views.addItem(.separator())
         add(views,"Previous Document",#selector(previousDocument),"{",self)

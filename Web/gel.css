@@ -4,10 +4,10 @@
 .gelColumns{display:grid;grid-template-columns:minmax(0,1fr) clamp(258px,25vw,310px);gap:clamp(16px,2vw,30px);align-items:start}
 .gelFigure{min-width:0}
 .gelFigure .row{margin-bottom:13px}
-#gelChart{display:grid;grid-template-columns:86px minmax(0,1fr);background:#101f2c;border-radius:10px;overflow:hidden;color-scheme:dark}
+#gelChart{display:grid;grid-template-columns:86px minmax(0,1fr);background:#101f2c;border-radius:7px;overflow:hidden;color-scheme:dark}
 #gelChart svg{display:block}
 #gelPlot{overflow:auto;overscroll-behavior:contain}
-#gelPlot:focus-visible{outline:2px solid #95e6d9;outline-offset:-3px}
+#gelPlot:focus-visible{outline:2px solid #60a5fa;outline-offset:-3px}
 #gelPlot [data-gel-lane]{cursor:pointer}
 #gelPlot [data-gel-lane]:hover>rect:first-of-type{filter:brightness(1.18)}
 #gelPlot [data-gel-band]:hover rect:nth-of-type(2){fill:white}

@@ -1,4 +1,4 @@
-#historyPanel{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);border:1px solid var(--edge);border-radius:10px;margin:15px 0 28px;overflow:hidden;background:var(--paper)}
+#historyPanel{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);border:1px solid var(--edge);border-radius:7px;margin:12px 0 24px;overflow:hidden;background:var(--paper)}
 #historyList,.historyDetail{height:clamp(255px,36vh,365px)}
 #historyList{position:relative;overflow:auto;border-right:1px solid var(--edge)}
 #historyList .recordNode{width:100%;font-size:12px;padding:0 12px 0 calc(12px + var(--depth) * 13px);border:0;border-radius:0;border-bottom:1px solid var(--edge);text-align:left;gap:8px;height:var(--row-height);background:var(--paper);justify-content:flex-start}

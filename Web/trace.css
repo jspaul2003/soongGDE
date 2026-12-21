@@ -1,10 +1,10 @@
 .trace {
-  --trace-a:#087457;--trace-c:#265dac;--trace-g:#9a5a00;--trace-t:#bb3a56;
-  padding:24px clamp(16px,4vw,60px) 48px;
+  --trace-a:#15803d;--trace-c:#2563eb;--trace-g:#1f2937;--trace-t:#dc2626;
+  padding:20px clamp(16px,4vw,52px) 44px;
   font-variant-numeric:tabular-nums;
 }
 :root[data-theme="dark"] .trace {
-  --trace-a:#5bdbaf;--trace-c:#84b7ff;--trace-g:#ffbf62;--trace-t:#ff8ca3;
+  --trace-a:#4ade80;--trace-c:#60a5fa;--trace-g:#d1d5db;--trace-t:#f87171;
 }
 .traceA{--channel:var(--trace-a)}
 .traceC{--channel:var(--trace-c)}
